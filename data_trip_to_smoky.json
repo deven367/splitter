@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976218725,
+      "description": "Maggi",
+      "amount": 5.99,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 2.99,
+        "Deven": 3
+      },
+      "date": "2026-11-29T18:16:58.725Z"
+    },
+    {
       "id": 1795976195195,
       "description": "Baskin Robins Ice-cream",
       "amount": 8.22,
