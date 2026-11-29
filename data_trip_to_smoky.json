@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976710640,
+      "description": "Indian Food Dinner (11/27)",
+      "amount": 47.6,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 23.8,
+        "Deven": 23.8
+      },
+      "date": "2026-11-29T18:25:10.640Z"
+    },
+    {
       "id": 1795976657697,
       "description": "2nd whiskey tasting",
       "amount": 25,
