@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976407348,
+      "description": "Guest Inn Hotel",
+      "amount": 320.78,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 160.39,
+        "Deven": 160.39
+      },
+      "date": "2026-11-29T18:20:07.348Z"
+    },
+    {
       "id": 1795976371621,
       "description": "Smoky Parking (for parks)",
       "amount": 5,
