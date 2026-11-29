@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976071572,
+      "description": "Gatlinburg skyride",
+      "amount": 91.5,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 45.75,
+        "Deven": 45.75
+      },
+      "date": "2026-11-29T18:14:31.572Z"
+    },
+    {
       "id": 1795976033770,
       "description": "First whiskey tasting (20 + $5 tip)",
       "amount": 25,
