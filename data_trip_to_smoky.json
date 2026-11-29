@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976248372,
+      "description": "Walgreens",
+      "amount": 12.6,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 6.3,
+        "Deven": 6.3
+      },
+      "date": "2026-11-29T18:17:28.372Z"
+    },
+    {
       "id": 1795976218725,
       "description": "Maggi",
       "amount": 5.99,
