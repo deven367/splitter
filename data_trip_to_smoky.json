@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976618298,
+      "description": "Mel's Diner",
+      "amount": 35,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 15.75,
+        "Deven": 19.25
+      },
+      "date": "2026-11-29T18:23:38.298Z"
+    },
+    {
       "id": 1795976470186,
       "description": "Hot chocolate at Skybridge",
       "amount": 5.27,
