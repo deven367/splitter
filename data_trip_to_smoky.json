@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976822969,
+      "description": "Dolly Parton Breakfast",
+      "amount": 25.2,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 13.86,
+        "Deven": 11.34
+      },
+      "date": "2026-11-29T18:27:02.969Z"
+    },
+    {
       "id": 1795976736321,
       "description": "Costco Gas (on the way back)",
       "amount": 26.15,
