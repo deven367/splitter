@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976261684,
+      "description": "Day 2 Parking",
+      "amount": 20,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 10,
+        "Deven": 10
+      },
+      "date": "2026-11-29T18:17:41.684Z"
+    },
+    {
       "id": 1795976248372,
       "description": "Walgreens",
       "amount": 12.6,
