@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976195195,
+      "description": "Baskin Robins Ice-cream",
+      "amount": 8.22,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 4.11,
+        "Deven": 4.11
+      },
+      "date": "2026-11-29T18:16:35.195Z"
+    },
+    {
       "id": 1795976166233,
       "description": "Edemame (11/25)",
       "amount": 5.67,
