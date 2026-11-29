@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976470186,
+      "description": "Hot chocolate at Skybridge",
+      "amount": 5.27,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 2.6300000000000003,
+        "Deven": 2.64
+      },
+      "date": "2026-11-29T18:21:10.186Z"
+    },
+    {
       "id": 1795976407348,
       "description": "Guest Inn Hotel",
       "amount": 320.78,
