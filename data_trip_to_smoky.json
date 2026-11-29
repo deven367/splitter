@@ -3,5 +3,21 @@
     "Akanksha",
     "Deven"
   ],
-  "expenses": []
+  "expenses": [
+    {
+      "id": 1795975885608,
+      "description": "Sams chips",
+      "amount": 8.46,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 4.23,
+        "Deven": 4.23
+      },
+      "date": "2026-11-29T18:11:25.608Z"
+    }
+  ]
 }
