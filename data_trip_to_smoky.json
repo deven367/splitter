@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976657697,
+      "description": "2nd whiskey tasting",
+      "amount": 25,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 12.5,
+        "Deven": 12.5
+      },
+      "date": "2026-11-29T18:24:17.697Z"
+    },
+    {
       "id": 1795976618298,
       "description": "Mel's Diner",
       "amount": 35,
