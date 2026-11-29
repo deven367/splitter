@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795975174831,
+      "description": "Rent",
+      "amount": 1093.2,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Deven",
+        "Rahul"
+      ],
+      "splits": {
+        "Deven": 546.6,
+        "Rahul": 546.6
+      },
+      "date": "2026-11-29T17:59:34.831Z"
+    },
+    {
       "id": 1795975164210,
       "description": "Water (Nov)",
       "amount": 62.85,
