@@ -5,6 +5,21 @@
   ],
   "expenses": [
     {
+      "id": 1795976371621,
+      "description": "Smoky Parking (for parks)",
+      "amount": 5,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 2.5,
+        "Deven": 2.5
+      },
+      "date": "2026-11-29T18:19:31.621Z"
+    },
+    {
       "id": 1795976268095,
       "description": "Day 1 Parking",
       "amount": 20,
