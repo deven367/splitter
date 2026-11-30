@@ -1,3 +1,7 @@
+:root {
+    color-scheme: light;
+}
+
 * {
     margin: 0;
     padding: 0;
@@ -47,6 +51,7 @@ header {
 
 .group-selector select {
     background: rgba(255,255,255,0.9);
+    color: #333;
     border: none;
     padding: 8px 12px;
     border-radius: 8px;
@@ -192,12 +197,18 @@ header {
 
 input[type="text"],
 input[type="number"],
+input[type="date"],
+input[type="password"],
 select {
     flex: 1;
+    min-width: 0;
     padding: 10px 12px;
     border: 2px solid #e1e5eb;
     border-radius: 8px;
+    background: white;
+    color: #333;
     font-size: 0.95rem;
+    font-family: inherit;
     transition: border-color 0.2s;
 }
 
@@ -259,7 +270,8 @@ select:focus {
     align-items: center;
     gap: 6px;
     background: #f0f2f5;
-    padding: 5px 12px;
+    color: #333;
+    padding: 5px 10px 5px 7px;
     border-radius: 16px;
     font-size: 0.85rem;
 }
@@ -293,11 +305,13 @@ select:focus {
 
 .form-row-inline {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
 }
 
 .form-field {
-    flex: 1;
+    flex: 1 1 120px;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -305,6 +319,16 @@ select:focus {
 
 .form-field-small {
     flex: 0 0 100px;
+}
+
+.form-field-date {
+    flex: 1 1 135px;
+    min-width: 130px;
+}
+
+.form-field-date input[type="date"] {
+    padding: 9px 10px;
+    font-size: 0.88rem;
 }
 
 .form-row label,
@@ -343,6 +367,44 @@ select:focus {
 }
 
 /* Custom Split Grid */
+.split-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 2px;
+}
+
+.allocation-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.allocation-pill-balanced {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.allocation-pill-under {
+    background: #fff4e5;
+    color: #b45309;
+}
+
+.allocation-pill-over {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.allocation-pill-neutral {
+    background: #f0f2f5;
+    color: #6b7280;
+}
+
 .custom-split-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -354,15 +416,19 @@ select:focus {
     align-items: center;
     gap: 6px;
     font-size: 0.85rem;
+    min-width: 0;
 }
 
 .custom-split-input label {
     min-width: 60px;
+    flex-shrink: 0;
     font-weight: normal !important;
 }
 
 .custom-split-input input {
-    width: 70px;
+    flex: 1;
+    min-width: 0;
+    width: auto;
     padding: 6px 8px;
     font-size: 0.85rem;
 }
@@ -379,6 +445,7 @@ select:focus {
     padding: 8px 12px;
     border: 2px solid #e1e5eb;
     background: white;
+    color: #333;
     border-radius: 8px;
     cursor: pointer;
     font-weight: 600;
@@ -401,6 +468,89 @@ select:focus {
 }
 
 /* Expenses List */
+.expenses-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.expenses-search-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+
+.expenses-search-input {
+    width: 100%;
+    padding: 7px 28px 7px 10px;
+    border: 1.5px solid #e1e5eb;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    background: #f8f9fc;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.expenses-search-input:focus {
+    background: white;
+    border-color: #667eea;
+    outline: none;
+}
+
+.expenses-search-clear {
+    position: absolute;
+    right: 6px;
+    border: none;
+    background: transparent;
+    color: #9ca3af;
+    cursor: pointer;
+    font-size: 0.75rem;
+    padding: 2px 5px;
+    border-radius: 4px;
+}
+
+.expenses-search-clear:hover {
+    color: #555;
+    background: #e5e7eb;
+}
+
+.expenses-filter-toggle {
+    padding: 7px 10px;
+    border: 1.5px solid #e1e5eb;
+    border-radius: 8px;
+    background: white;
+    color: #555;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s;
+}
+
+.expenses-filter-toggle:hover {
+    border-color: #cbd5e1;
+    background: #f8f9fc;
+}
+
+.expenses-filter-toggle.active {
+    background: #eef2ff;
+    border-color: #667eea;
+    color: #4f46e5;
+}
+
+.link-reset-btn {
+    background: none;
+    border: none;
+    color: #667eea;
+    cursor: pointer;
+    font-size: inherit;
+    font-style: normal;
+    font-weight: 600;
+    text-decoration: underline;
+    padding: 0;
+}
+
 .expenses-list {
     max-height: 360px;
     overflow-y: auto;
@@ -714,6 +864,23 @@ select:focus {
     border-radius: 8px;
 }
 
+.balance-member {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.balance-right {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.balance-status {
+    font-size: 0.76rem;
+    color: #6b7280;
+}
+
 .balance-item .name {
     font-weight: 600;
     color: #333;
@@ -723,14 +890,19 @@ select:focus {
 .balance-item .amount {
     font-weight: 700;
     font-size: 1rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .balance-item .amount.positive {
-    color: #38ef7d;
+    color: #059669;
 }
 
 .balance-item .amount.negative {
-    color: #ff6b6b;
+    color: #dc2626;
+}
+
+.balance-item .amount.settled {
+    color: #6b7280;
 }
 
 .settlement-item {
@@ -936,13 +1108,103 @@ select:focus {
     }
 }
 
-@media (max-width: 500px) {
-    .form-row-inline {
+@media (max-width: 640px) {
+    header {
         flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
     }
 
-    .form-field-small {
+    header h1 {
+        font-size: 1.5rem;
+        text-align: left;
+    }
+
+    .header-controls {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .group-selector {
+        flex: 1 1 200px;
+        min-width: 0;
+    }
+
+    .group-selector select {
+        min-width: 0;
         flex: 1;
+    }
+}
+
+@media (max-width: 540px) {
+    body {
+        padding: 10px;
+    }
+
+    .card {
+        padding: 14px;
+    }
+
+    .modal-content {
+        padding: 18px;
+        width: 94%;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    .form-row-inline {
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .form-field,
+    .form-field-small,
+    .form-field-date {
+        flex: 0 0 auto;
+        min-width: 0;
+        width: 100%;
+    }
+
+    .custom-split-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .custom-split-input {
+        justify-content: space-between;
+    }
+
+    .custom-split-input input {
+        max-width: 120px;
+    }
+
+    .settlement-item {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 10px 12px;
+    }
+
+    .settlement-info {
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .settlement-item .settlement-amount {
+        margin-right: 0;
+    }
+
+    .settlement-actions {
+        width: 100%;
+    }
+
+    .settlement-actions .btn {
+        flex: 1;
+        text-align: center;
+    }
+
+    .expenses-filter-bar {
+        flex-direction: column;
+        align-items: stretch;
     }
 
     .export-buttons {
@@ -950,12 +1212,19 @@ select:focus {
     }
 
     .expense-row {
-        gap: 4px;
+        gap: 6px;
+        align-items: flex-start;
     }
 
     .expense-trigger {
         padding: 5px 4px;
         gap: 8px;
+        align-items: flex-start;
+    }
+
+    .expense-left {
+        gap: 8px;
+        align-items: flex-start;
     }
 
     .expense-date-badge {
@@ -963,7 +1232,28 @@ select:focus {
         min-height: 36px;
     }
 
+    .expense-amount {
+        font-size: 0.94rem;
+        padding-top: 2px;
+    }
+
+    .expense-actions {
+        flex-direction: column;
+        gap: 4px;
+        padding-top: 3px;
+    }
+
+    .expense-actions button {
+        padding: 3px 8px;
+        font-size: 0.74rem;
+    }
+
     .expense-breakdown {
-        margin: 4px 4px 6px 4px;
+        margin: 4px 2px 6px 2px;
+    }
+
+    .expense-breakdown-row {
+        flex-wrap: wrap;
+        gap: 4px 8px;
     }
 }

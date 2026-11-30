@@ -13,7 +13,7 @@ import BalancesTab from './components/BalancesTab';
 import SettlementsTab from './components/SettlementsTab';
 import SyncIndicator from './components/SyncIndicator';
 import * as XLSX from 'xlsx';
-import { calculateBalances, calculateSettlements } from './utils/calculations';
+import { calculateBalances, calculateSettlements, calculateTotalSpending } from './utils/calculations';
 import { DEFAULT_GROUP_DISPLAY_NAME, sanitizeForDisplay } from './utils/helpers';
 
 function App() {
@@ -32,25 +32,28 @@ function App() {
   const [editingExpense, setEditingExpense] = useState(null);
   const [activeTab, setActiveTab] = useState('balances');
 
-  // Switch group
-  const switchGroup = async (groupName) => {
+  // Switch group (useAppState effect is the single, race-safe loader)
+  const switchGroup = (groupName) => {
     if (groupName === currentGroup) return;
-
-    const previousGroup = currentGroup;
-    const previousSha = githubSync.currentSha;
 
     setCurrentGroup(groupName);
     localStorage.setItem('splitter_current_group', groupName);
-    githubSync.setCurrentSha(null);
+  };
 
-    try {
-      await appState.loadData();
-    } catch (error) {
-      setCurrentGroup(previousGroup);
-      githubSync.setCurrentSha(previousSha);
-      localStorage.setItem('splitter_current_group', previousGroup);
-      alert('Failed to switch group: ' + error.message);
+  // Connect with exact submitted GitHub configuration
+  const connectGitHub = async (config) => {
+    githubSync.saveGitHubConfig(config);
+    const loadedGroups = await githubSync.loadGroups(config, { strict: true });
+    const targetGroup = Array.isArray(loadedGroups) && loadedGroups.includes(currentGroup)
+      ? currentGroup
+      : 'default';
+
+    if (targetGroup !== currentGroup) {
+      setCurrentGroup(targetGroup);
+      localStorage.setItem('splitter_current_group', targetGroup);
     }
+
+    await appState.loadData({ group: targetGroup, configOverride: config, strict: true });
   };
 
   // Export to Excel
@@ -61,8 +64,10 @@ function App() {
     }
 
     const workbook = XLSX.utils.book_new();
+    const normalExpenses = appState.expenses.filter(e => e.type !== 'payment');
+    const payments = appState.expenses.filter(e => e.type === 'payment');
 
-    const expensesData = appState.expenses.map(e => ({
+    const expensesData = normalExpenses.map(e => ({
       'Date': new Date(e.date).toLocaleDateString(),
       'Description': e.description,
       'Amount': e.amount,
@@ -72,6 +77,16 @@ function App() {
     }));
 
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(expensesData), 'Expenses');
+
+    if (payments.length > 0) {
+      const paymentsData = payments.map(p => ({
+        'Date': new Date(p.date).toLocaleDateString(),
+        'From': p.paidBy,
+        'To': p.splitBetween[0] || '',
+        'Amount': p.amount
+      }));
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(paymentsData), 'Payments');
+    }
 
     const balances = calculateBalances(appState.members, appState.expenses);
     const balancesData = Object.entries(balances).map(([member, balance]) => ({
@@ -87,10 +102,11 @@ function App() {
       XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(settlementsData), 'Settlements');
     }
 
-    const total = appState.expenses.reduce((sum, e) => sum + e.amount, 0);
+    const total = calculateTotalSpending(appState.expenses);
     const summaryData = [
-      { 'Metric': 'Total Expenses', 'Value': `$${total.toFixed(2)}` },
-      { 'Metric': 'Number of Expenses', 'Value': appState.expenses.length },
+      { 'Metric': 'Total Spending', 'Value': `$${total.toFixed(2)}` },
+      { 'Metric': 'Number of Expenses', 'Value': normalExpenses.length },
+      { 'Metric': 'Number of Payments', 'Value': payments.length },
       { 'Metric': 'Number of Members', 'Value': appState.members.length },
       { 'Metric': 'Export Date', 'Value': new Date().toLocaleString() }
     ];
@@ -107,8 +123,12 @@ function App() {
     }
 
     try {
-      await appState.loadData();
-      alert('✅ Synced from GitHub!');
+      const result = await appState.loadData({ group: currentGroup, strict: true });
+      if (result.source === 'github') {
+        alert('✅ Synced from GitHub!');
+      } else {
+        alert('ℹ️ Loaded from local storage.');
+      }
     } catch (error) {
       alert('❌ Sync failed: ' + error.message);
     }
@@ -154,10 +174,8 @@ function App() {
       {showSettings && (
         <SettingsModal
           githubConfig={githubSync.githubConfig}
-          onSave={githubSync.saveGitHubConfig}
+          onConnect={connectGitHub}
           onClose={() => setShowSettings(false)}
-          onLoadData={appState.loadData}
-          loadGroups={githubSync.loadGroups}
         />
       )}
 
@@ -179,10 +197,11 @@ function App() {
           paymentData={paymentModalData}
           onClose={() => setShowPaymentModal(false)}
           onRecordPayment={(expense) => {
-            appState.setExpenses([expense, ...appState.expenses]);
+            const newExpenses = [expense, ...appState.expenses];
+            appState.setExpenses(newExpenses);
             githubSync.queueSync(
               appState.members,
-              [expense, ...appState.expenses],
+              newExpenses,
               `Payment: ${expense.paidBy} paid ${expense.splitBetween[0]} $${expense.amount.toFixed(2)}`
             );
           }}
@@ -225,19 +244,22 @@ function App() {
                 e => e.paidBy === name || e.splitBetween.includes(name)
               );
 
+              let newExpenses = appState.expenses;
               if (hasExpenses) {
                 if (!confirm(`${name} has expenses. Removing them will also remove related expenses. Continue?`)) {
                   return;
                 }
-                const newExpenses = appState.expenses.filter(
+                newExpenses = appState.expenses.filter(
                   e => e.paidBy !== name && !e.splitBetween.includes(name)
                 );
-                appState.setExpenses(newExpenses);
               }
 
               const newMembers = appState.members.filter(m => m !== name);
               appState.setMembers(newMembers);
-              githubSync.queueSync(newMembers, appState.expenses, `Remove member: ${name}`);
+              if (newExpenses !== appState.expenses) {
+                appState.setExpenses(newExpenses);
+              }
+              githubSync.queueSync(newMembers, newExpenses, `Remove member: ${name}`);
             }}
           />
 

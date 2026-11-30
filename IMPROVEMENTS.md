@@ -22,7 +22,9 @@ Last reviewed: 2026-08-26 at commit `d7accce`.
 
 ## P0 — State and Synchronization Correctness
 
-### [ ] IMP-001: Persist the filtered expense snapshot on member removal
+### [x] IMP-001: Persist the filtered expense snapshot on member removal
+
+**Status:** Fixed in `src/App.jsx` — `onRemoveMember` computes `newMembers` and `newExpenses` once and passes both exact arrays to state setters and `githubSync.queueSync`.
 
 **Problem:** In `src/App.jsx`, the `MembersList.onRemoveMember` callback calculates and sets `newExpenses`, then calls `queueSync` with stale `appState.expenses`. Related expenses can be written back to local storage or GitHub after the member is removed.
 
@@ -40,7 +42,9 @@ Last reviewed: 2026-08-26 at commit `d7accce`.
 
 **Primary files:** `src/App.jsx`, new React/state tests.
 
-### [ ] IMP-002: Connect with the submitted GitHub configuration
+### [x] IMP-002: Connect with the submitted GitHub configuration
+
+**Status:** Fixed in `src/App.jsx`, `src/components/SettingsModal.jsx`, `src/hooks/useGitHubSync.js`, and `src/hooks/useAppState.js` — `connectGitHub(config)` persists and passes `config` explicitly with `strict: true` to `loadGroups` and `loadData`.
 
 **Problem:** `SettingsModal.handleSave` calls `onSave(config)` and immediately calls `loadGroups()` and `onLoadData()`. React state has not updated yet, so both operations can use the previous `githubConfig` while the UI reports a successful connection.
 
@@ -55,7 +59,9 @@ Last reviewed: 2026-08-26 at commit `d7accce`.
 
 **Primary files:** `src/components/SettingsModal.jsx`, `src/hooks/useGitHubSync.js`, `src/hooks/useAppState.js`.
 
-### [ ] IMP-003: Make group switching single-source and race-safe
+### [x] IMP-003: Make group switching single-source and race-safe
+
+**Status:** Fixed in `src/App.jsx` and `src/hooks/useAppState.js` — `switchGroup` only updates `currentGroup` / localStorage, while `useAppState`'s `[currentGroup]` effect is the single loader guarded by `loadRequestIdRef` and `activeGroupRef`.
 
 **Problem:** `App.switchGroup` sets `currentGroup` and then calls an old-render `appState.loadData()` closure, which still targets the previous group. The `useAppState` effect later loads again for the new group. Rapid switches can resolve out of order and overwrite the active group.
 
@@ -75,7 +81,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 **Primary files:** `src/App.jsx`, `src/hooks/useAppState.js`, `src/hooks/useGitHubSync.js`.
 
-### [ ] IMP-004: Drain synchronization using the latest complete snapshot
+### [x] IMP-004: Drain synchronization using the latest complete snapshot
+
+**Status:** Fixed in `src/hooks/useGitHubSync.js` and `src/hooks/useAppState.js` — per-group ref entries hold the latest `{ members, expenses }` snapshot and accumulated commit messages, draining the latest snapshot on every sync/retry, preserving pending snapshots across group switches/reloads, cancelling pending syncs on group deletion, warning via `beforeunload` while syncs are pending, and clearing timers on unmount.
 
 **Problem:** `useGitHubSync.performSync` can schedule a follow-up using the earlier invocation's `members` and `expenses`. Mutations queued during an active request may therefore be committed with stale data.
 
@@ -95,7 +103,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 **Primary file:** `src/hooks/useGitHubSync.js`.
 
-### [ ] IMP-005: Scope GitHub file SHAs to their groups
+### [x] IMP-005: Scope GitHub file SHAs to their groups
+
+**Status:** Fixed in `src/hooks/useGitHubSync.js` — file SHAs are stored in `shasByFilenameRef` keyed by `getDataFilename(group)` rather than a single shared `currentSha`.
 
 **Problem:** The hook stores one `currentSha`. A delayed request for the previous group can finish after a group switch and assign that SHA to the new active group, causing incorrect GitHub update requests or conflicts.
 
@@ -111,7 +121,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 ## P1 — User-Visible Logic
 
-### [ ] IMP-006: Report the actual source of manual synchronization
+### [x] IMP-006: Report the actual source of manual synchronization
+
+**Status:** Fixed in `src/App.jsx` and `src/hooks/useAppState.js` — `loadData` returns `{ source, members, expenses, stale }` and supports `strict: true` for manual sync and Settings connection while retaining offline localStorage fallback on startup/switch.
 
 **Problem:** `useAppState.loadData` catches a GitHub failure and falls back to local storage. `App.syncFromGitHub` then displays “Synced from GitHub!” even when no GitHub data was loaded.
 
@@ -125,7 +137,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 **Primary files:** `src/App.jsx`, `src/hooks/useAppState.js`.
 
-### [ ] IMP-007: Decode GitHub base64 content as UTF-8
+### [x] IMP-007: Decode GitHub base64 content as UTF-8
+
+**Status:** Fixed in `src/utils/helpers.js` (`base64ToUtf8`) and `src/hooks/useGitHubSync.js`; covered by `src/utils/helpers.test.js`.
 
 **Problem:** Writes use `utf8ToBase64`, but reads use plain `atob` for both `groups.json` and group data. Non-ASCII names and descriptions can be corrupted.
 
@@ -138,7 +152,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 **Primary files:** `src/utils/helpers.js`, `src/hooks/useGitHubSync.js`.
 
-### [ ] IMP-008: Reject unsuccessful GitHub group deletion
+### [x] IMP-008: Reject unsuccessful GitHub group deletion
+
+**Status:** Fixed in `src/hooks/useGitHubSync.js` — `deleteGroupDataFile` checks GET and DELETE responses, treats 404 idempotently, and throws parsed GitHub errors on failures so `GroupModal` leaves the group registry intact.
 
 **Problem:** `deleteGroupDataFile` does not check the DELETE response. The app can remove the group from `groups.json` and local state while its remote data file remains.
 
@@ -152,7 +168,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 **Primary files:** `src/hooks/useGitHubSync.js`, `src/components/GroupModal.jsx`.
 
-### [ ] IMP-009: Persist split intent instead of inferring it
+### [x] IMP-009: Persist split intent instead of inferring it
+
+**Status:** Fixed in `src/utils/calculations.js` (`buildSplits`, `getInitialEditSplitState`), `src/components/ExpenseForm.jsx`, and `src/components/EditExpenseModal.jsx`; covered by `src/utils/calculations.test.js`.
 
 **Problem:** `checkIfPercentageSplit` classifies nearly every valid unequal custom split as percentage-based because converting split amounts back to percentages naturally totals approximately 100. `EditExpenseModal` therefore cannot reliably restore custom mode.
 
@@ -167,7 +185,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 **Primary files:** `src/components/ExpenseForm.jsx`, `src/components/EditExpenseModal.jsx`, `src/utils/calculations.js`.
 
-### [ ] IMP-010: Exclude payments from spending totals
+### [x] IMP-010: Exclude payments from spending totals
+
+**Status:** Fixed in `src/utils/calculations.js` (`calculateTotalSpending`), `src/components/ExpensesList.jsx`, and `src/App.jsx` (separate `Payments` Excel sheet and spending-only totals); covered by `src/utils/calculations.test.js`.
 
 **Problem:** Payments are stored as expense-shaped accounting entries. `ExpensesList` and the Excel summary sum every entry, so transfers inflate “expense” totals.
 
@@ -183,7 +203,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 ## P2 — Maintainability and Data Integrity
 
-### [ ] IMP-011: Establish Vitest coverage against production modules
+### [x] IMP-011: Establish Vitest coverage against production modules
+
+**Status:** Established Vitest suites importing `src/` modules (`src/utils/expenseDisplay.test.js`, `src/utils/helpers.test.js`, `src/utils/calculations.test.js`); `npm test -- --run` passes.
 
 **Problem:** The configured Vitest command discovers no tests. The legacy suite copies implementations, so it can pass independently of production regressions.
 
@@ -211,7 +233,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 **Primary files:** `src/App.jsx`, `src/hooks/useAppState.js`, optionally one focused new hook or reducer.
 
-### [ ] IMP-013: Extract shared split construction and validation
+### [x] IMP-013: Extract shared split construction and validation
+
+**Status:** Fixed in `src/utils/calculations.js` (`buildSplits`, `roundCurrency`) and shared by `ExpenseForm` and `EditExpenseModal`; covered by `src/utils/calculations.test.js`.
 
 **Problem:** `ExpenseForm` and `EditExpenseModal` duplicate equal, percentage, and custom split construction, validation, and rounding.
 

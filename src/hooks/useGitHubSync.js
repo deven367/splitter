@@ -1,7 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
-import { utf8ToBase64, getDataFilename } from '../utils/helpers';
+import { utf8ToBase64, base64ToUtf8, getDataFilename } from '../utils/helpers';
 
 const SYNC_DELAY = 3000;
+
+async function parseGitHubError(response, fallbackMessage) {
+  try {
+    const body = await response.json();
+    if (body && body.message) return body.message;
+  } catch {
+    // Ignore JSON parse failures on non-JSON error responses.
+  }
+  return `${fallbackMessage} (HTTP ${response.status})`;
+}
 
 export function useGitHubSync(currentGroup) {
   const [githubConfig, setGithubConfig] = useState(() => ({
@@ -12,15 +22,50 @@ export function useGitHubSync(currentGroup) {
 
   const [syncStatus, setSyncStatus] = useState('local');
   const [groups, setGroups] = useState(['default']);
-  const [groupsSha, setGroupsSha] = useState(null);
-  const [currentSha, setCurrentSha] = useState(null);
 
-  const syncQueue = useRef([]);
-  const syncTimeout = useRef(null);
-  const isSyncing = useRef(false);
+  const githubConfigRef = useRef(githubConfig);
+  githubConfigRef.current = githubConfig;
 
-  // Save GitHub config
+  const groupsShaRef = useRef(null);
+  const shasByFilenameRef = useRef({});
+  const pendingByGroupRef = useRef(new Map());
+  const syncedResetTimerRef = useRef(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    const handleBeforeUnload = (event) => {
+      const hasPending = Array.from(pendingByGroupRef.current.values()).some(
+        entry => entry.messages.length > 0 || entry.isSyncing
+      );
+      if (hasPending) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      isMountedRef.current = false;
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      pendingByGroupRef.current.forEach(entry => {
+        if (entry.timerId) clearTimeout(entry.timerId);
+      });
+      if (syncedResetTimerRef.current) {
+        clearTimeout(syncedResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const setSafeSyncStatus = (status) => {
+    if (isMountedRef.current) {
+      setSyncStatus(status);
+    }
+  };
+
+  // Save GitHub config (synchronously updates ref so immediate calls use the new config)
   const saveGitHubConfig = (config) => {
+    githubConfigRef.current = config;
     setGithubConfig(config);
     localStorage.setItem('github_token', config.token);
     localStorage.setItem('github_repo', config.repo);
@@ -28,13 +73,14 @@ export function useGitHubSync(currentGroup) {
   };
 
   // Load groups from GitHub
-  const loadGroups = async () => {
-    const { token, repo, branch } = githubConfig;
+  const loadGroups = async (configOverride, { strict = false } = {}) => {
+    const { token, repo, branch } = configOverride || githubConfigRef.current;
 
     if (!token || !repo) {
       const savedGroups = localStorage.getItem('splitter_groups');
-      if (savedGroups) setGroups(JSON.parse(savedGroups));
-      return;
+      const parsed = savedGroups ? JSON.parse(savedGroups) : ['default'];
+      if (savedGroups) setGroups(parsed);
+      return parsed;
     }
 
     try {
@@ -50,27 +96,35 @@ export function useGitHubSync(currentGroup) {
 
       if (response.status === 404) {
         setGroups(['default']);
-        await saveGroupsToGitHub(['default']);
-        return;
+        await saveGroupsToGitHub(['default'], configOverride);
+        return ['default'];
       }
 
-      if (!response.ok) throw new Error('Failed to load groups');
+      if (!response.ok) {
+        throw new Error(await parseGitHubError(response, 'Failed to load groups'));
+      }
 
       const data = await response.json();
-      setGroupsSha(data.sha);
-      const loadedGroups = JSON.parse(atob(data.content));
+      groupsShaRef.current = data.sha;
+      const loadedGroups = JSON.parse(base64ToUtf8(data.content));
       setGroups(loadedGroups);
       localStorage.setItem('splitter_groups', JSON.stringify(loadedGroups));
+      return loadedGroups;
     } catch (error) {
+      if (strict) {
+        throw error;
+      }
       console.error('Failed to load groups:', error);
       const savedGroups = localStorage.getItem('splitter_groups');
-      if (savedGroups) setGroups(JSON.parse(savedGroups));
+      const parsed = savedGroups ? JSON.parse(savedGroups) : ['default'];
+      if (savedGroups) setGroups(parsed);
+      return parsed;
     }
   };
 
   // Save groups to GitHub
-  const saveGroupsToGitHub = async (updatedGroups) => {
-    const { token, repo, branch } = githubConfig;
+  const saveGroupsToGitHub = async (updatedGroups, configOverride) => {
+    const { token, repo, branch } = configOverride || githubConfigRef.current;
 
     if (!token || !repo) {
       localStorage.setItem('splitter_groups', JSON.stringify(updatedGroups));
@@ -85,7 +139,7 @@ export function useGitHubSync(currentGroup) {
       branch
     };
 
-    if (groupsSha) body.sha = groupsSha;
+    if (groupsShaRef.current) body.sha = groupsShaRef.current;
 
     const response = await fetch(
       `https://api.github.com/repos/${repo}/contents/groups.json`,
@@ -100,53 +154,20 @@ export function useGitHubSync(currentGroup) {
       }
     );
 
-    if (!response.ok) throw new Error('Failed to save groups');
+    if (!response.ok) {
+      throw new Error(await parseGitHubError(response, 'Failed to save groups'));
+    }
 
     const result = await response.json();
-    setGroupsSha(result.content.sha);
+    groupsShaRef.current = result.content.sha;
     localStorage.setItem('splitter_groups', JSON.stringify(updatedGroups));
   };
 
-  // Load data from GitHub
-  const loadFromGitHub = async () => {
-    const { token, repo, branch } = githubConfig;
-    const filename = getDataFilename(currentGroup);
-
-    const response = await fetch(
-      `https://api.github.com/repos/${repo}/contents/${filename}?ref=${branch}`,
-      {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/vnd.github.v3+json'
-        }
-      }
-    );
-
-    if (response.status === 404) {
-      await commitToGitHub({ members: [], expenses: [] }, `Initialize ${filename}`);
-      return { members: [], expenses: [] };
-    }
-
-    if (!response.ok) {
-      throw new Error('Failed to connect to GitHub');
-    }
-
-    const data = await response.json();
-    setCurrentSha(data.sha);
-
-    const content = JSON.parse(atob(data.content));
-    const storageKey = `splitter_${currentGroup}`;
-    localStorage.setItem(`${storageKey}_members`, JSON.stringify(content.members || []));
-    localStorage.setItem(`${storageKey}_expenses`, JSON.stringify(content.expenses || []));
-
-    return { members: content.members || [], expenses: content.expenses || [] };
-  };
-
-  // Commit data to GitHub
-  const commitToGitHub = async (data, message) => {
-    const { token, repo, branch } = githubConfig;
-    const filename = getDataFilename(currentGroup);
-    const storageKey = `splitter_${currentGroup}`;
+  // Commit data to GitHub for an explicit group
+  const commitToGitHub = async (data, message, { group = currentGroup, configOverride } = {}) => {
+    const { token, repo, branch } = configOverride || githubConfigRef.current;
+    const filename = getDataFilename(group);
+    const storageKey = `splitter_${group}`;
 
     if (!token || !repo) {
       localStorage.setItem(`${storageKey}_members`, JSON.stringify(data.members));
@@ -162,8 +183,9 @@ export function useGitHubSync(currentGroup) {
       branch
     };
 
-    if (currentSha) {
-      body.sha = currentSha;
+    const existingSha = shasByFilenameRef.current[filename];
+    if (existingSha) {
+      body.sha = existingSha;
     }
 
     const response = await fetch(
@@ -180,116 +202,224 @@ export function useGitHubSync(currentGroup) {
     );
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Failed to save to GitHub');
+      throw new Error(await parseGitHubError(response, 'Failed to save to GitHub'));
     }
 
     const result = await response.json();
-    setCurrentSha(result.content.sha);
+    shasByFilenameRef.current[filename] = result.content.sha;
 
     localStorage.setItem(`${storageKey}_members`, JSON.stringify(data.members));
     localStorage.setItem(`${storageKey}_expenses`, JSON.stringify(data.expenses));
   };
 
-  // Queue sync operation
-  const queueSync = (members, expenses, message) => {
-    syncQueue.current.push(message);
+  // Load data from GitHub for an explicit group
+  const loadFromGitHub = async (group = currentGroup, configOverride) => {
+    const { token, repo, branch } = configOverride || githubConfigRef.current;
+    const filename = getDataFilename(group);
 
-    const storageKey = `splitter_${currentGroup}`;
+    const response = await fetch(
+      `https://api.github.com/repos/${repo}/contents/${filename}?ref=${branch}`,
+      {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github.v3+json'
+        }
+      }
+    );
+
+    if (response.status === 404) {
+      delete shasByFilenameRef.current[filename];
+      await commitToGitHub(
+        { members: [], expenses: [] },
+        `Initialize ${filename}`,
+        { group, configOverride }
+      );
+      return { members: [], expenses: [] };
+    }
+
+    if (!response.ok) {
+      throw new Error(await parseGitHubError(response, 'Failed to connect to GitHub'));
+    }
+
+    const data = await response.json();
+    shasByFilenameRef.current[filename] = data.sha;
+
+    const content = JSON.parse(base64ToUtf8(data.content));
+    const members = Array.isArray(content.members) ? content.members : [];
+    const expenses = Array.isArray(content.expenses) ? content.expenses : [];
+    const storageKey = `splitter_${group}`;
     localStorage.setItem(`${storageKey}_members`, JSON.stringify(members));
     localStorage.setItem(`${storageKey}_expenses`, JSON.stringify(expenses));
 
-    setSyncStatus('pending');
-
-    if (syncTimeout.current) {
-      clearTimeout(syncTimeout.current);
-    }
-
-    syncTimeout.current = setTimeout(() => {
-      performSync(members, expenses);
-    }, SYNC_DELAY);
+    return { members, expenses };
   };
 
-  // Perform sync
-  const performSync = async (members, expenses) => {
-    if (isSyncing.current || syncQueue.current.length === 0) return;
+  // Perform sync for a specific group using its latest complete snapshot
+  const performSync = async (group) => {
+    const entry = pendingByGroupRef.current.get(group);
+    if (!entry || entry.isSyncing || entry.messages.length === 0) return;
 
-    const { token, repo } = githubConfig;
+    const { token, repo } = githubConfigRef.current;
     if (!token || !repo) {
-      syncQueue.current = [];
-      setSyncStatus('local');
+      entry.messages = [];
+      setSafeSyncStatus('local');
       return;
     }
 
-    isSyncing.current = true;
-    setSyncStatus('syncing');
+    entry.isSyncing = true;
+    setSafeSyncStatus('syncing');
 
-    const messages = syncQueue.current.slice();
-    syncQueue.current = [];
+    const messages = entry.messages.slice();
+    entry.messages = [];
+    const snapshot = entry.snapshot;
 
     const commitMessage = messages.length === 1
       ? messages[0]
       : `Batch update (${messages.length} changes):\n- ${messages.join('\n- ')}`;
 
     try {
-      await commitToGitHub({ members, expenses }, commitMessage);
-      setSyncStatus('synced');
-      setTimeout(() => setSyncStatus('local'), 2000);
+      await commitToGitHub(snapshot, commitMessage, { group });
+      setSafeSyncStatus('synced');
+      if (syncedResetTimerRef.current) clearTimeout(syncedResetTimerRef.current);
+      syncedResetTimerRef.current = setTimeout(() => setSafeSyncStatus('local'), 2000);
     } catch (error) {
       console.error('Sync failed:', error);
-      setSyncStatus('error');
-      syncQueue.current = [...messages, ...syncQueue.current];
+      setSafeSyncStatus('error');
+      if (pendingByGroupRef.current.get(group) === entry) {
+        entry.messages = [...messages, ...entry.messages];
+      }
     }
 
-    isSyncing.current = false;
+    entry.isSyncing = false;
 
-    if (syncQueue.current.length > 0) {
-      syncTimeout.current = setTimeout(() => performSync(members, expenses), SYNC_DELAY);
+    if (
+      pendingByGroupRef.current.get(group) === entry &&
+      entry.messages.length > 0 &&
+      isMountedRef.current
+    ) {
+      if (entry.timerId) clearTimeout(entry.timerId);
+      entry.timerId = setTimeout(() => performSync(group), SYNC_DELAY);
     }
   };
 
-  // Delete group data file
+  // Return any unsynced local snapshot for a group so reloads don't clobber pending edits
+  const getPendingSnapshot = (group = currentGroup) => {
+    const entry = pendingByGroupRef.current.get(group);
+    if (!entry) return null;
+    if (entry.messages.length > 0 || entry.isSyncing) {
+      return entry.snapshot;
+    }
+    return null;
+  };
+
+  // Immediately flush a group's pending debounced sync (e.g., before manual pull)
+  const flushPendingSync = async (group = currentGroup) => {
+    const entry = pendingByGroupRef.current.get(group);
+    if (!entry) return;
+    if (entry.timerId) {
+      clearTimeout(entry.timerId);
+      entry.timerId = null;
+    }
+    if (entry.messages.length > 0 && !entry.isSyncing) {
+      await performSync(group);
+    }
+  };
+
+  // Cancel any pending debounced sync for a deleted group so it cannot be recreated
+  const cancelPendingSync = (group) => {
+    const entry = pendingByGroupRef.current.get(group);
+    if (!entry) return;
+    if (entry.timerId) {
+      clearTimeout(entry.timerId);
+    }
+    entry.messages = [];
+    pendingByGroupRef.current.delete(group);
+  };
+
+  // Queue sync operation with the latest complete snapshot for the target group
+  const queueSync = (members, expenses, message, group = currentGroup) => {
+    const storageKey = `splitter_${group}`;
+    localStorage.setItem(`${storageKey}_members`, JSON.stringify(members));
+    localStorage.setItem(`${storageKey}_expenses`, JSON.stringify(expenses));
+
+    let entry = pendingByGroupRef.current.get(group);
+    if (!entry) {
+      entry = { snapshot: { members, expenses }, messages: [], timerId: null, isSyncing: false };
+      pendingByGroupRef.current.set(group, entry);
+    } else {
+      entry.snapshot = { members, expenses };
+    }
+
+    entry.messages.push(message);
+    setSafeSyncStatus('pending');
+
+    if (entry.timerId) {
+      clearTimeout(entry.timerId);
+    }
+
+    entry.timerId = setTimeout(() => {
+      entry.timerId = null;
+      performSync(group);
+    }, SYNC_DELAY);
+  };
+
+  // Delete group data file (404 is idempotent; other failures throw)
   const deleteGroupDataFile = async (groupName) => {
-    const { token, repo, branch } = githubConfig;
+    cancelPendingSync(groupName);
+    const { token, repo, branch } = githubConfigRef.current;
 
     if (!token || !repo) return;
 
     const filename = getDataFilename(groupName);
 
-    try {
-      const response = await fetch(
-        `https://api.github.com/repos/${repo}/contents/${filename}?ref=${branch}`,
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Accept': 'application/vnd.github.v3+json'
-          }
+    const getResponse = await fetch(
+      `https://api.github.com/repos/${repo}/contents/${filename}?ref=${branch}`,
+      {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github.v3+json'
         }
-      );
+      }
+    );
 
-      if (response.status === 404) return;
-
-      const data = await response.json();
-
-      await fetch(
-        `https://api.github.com/repos/${repo}/contents/${filename}`,
-        {
-          method: 'DELETE',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Accept': 'application/vnd.github.v3+json',
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            message: `Delete group: ${groupName}`,
-            sha: data.sha,
-            branch
-          })
-        }
-      );
-    } catch (error) {
-      console.error('Failed to delete group data file:', error);
+    if (getResponse.status === 404) {
+      delete shasByFilenameRef.current[filename];
+      return;
     }
+
+    if (!getResponse.ok) {
+      throw new Error(await parseGitHubError(getResponse, 'Failed to locate group file on GitHub'));
+    }
+
+    const data = await getResponse.json();
+
+    const deleteResponse = await fetch(
+      `https://api.github.com/repos/${repo}/contents/${filename}`,
+      {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github.v3+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          message: `Delete group: ${groupName}`,
+          sha: data.sha,
+          branch
+        })
+      }
+    );
+
+    if (deleteResponse.status === 404) {
+      delete shasByFilenameRef.current[filename];
+      return;
+    }
+
+    if (!deleteResponse.ok) {
+      throw new Error(await parseGitHubError(deleteResponse, 'Failed to delete group file from GitHub'));
+    }
+
+    delete shasByFilenameRef.current[filename];
   };
 
   useEffect(() => {
@@ -307,7 +437,9 @@ export function useGitHubSync(currentGroup) {
     loadFromGitHub,
     commitToGitHub,
     queueSync,
-    deleteGroupDataFile,
-    setCurrentSha
+    getPendingSnapshot,
+    flushPendingSync,
+    cancelPendingSync,
+    deleteGroupDataFile
   };
 }
