@@ -43,8 +43,17 @@ function App() {
   // Connect with exact submitted GitHub configuration
   const connectGitHub = async (config) => {
     githubSync.saveGitHubConfig(config);
-    await githubSync.loadGroups(config, { strict: true });
-    await appState.loadData({ group: currentGroup, configOverride: config, strict: true });
+    const loadedGroups = await githubSync.loadGroups(config, { strict: true });
+    const targetGroup = Array.isArray(loadedGroups) && loadedGroups.includes(currentGroup)
+      ? currentGroup
+      : 'default';
+
+    if (targetGroup !== currentGroup) {
+      setCurrentGroup(targetGroup);
+      localStorage.setItem('splitter_current_group', targetGroup);
+    }
+
+    await appState.loadData({ group: targetGroup, configOverride: config, strict: true });
   };
 
   // Export to Excel
@@ -114,8 +123,12 @@ function App() {
     }
 
     try {
-      await appState.loadData({ group: currentGroup, strict: true });
-      alert('✅ Synced from GitHub!');
+      const result = await appState.loadData({ group: currentGroup, strict: true });
+      if (result.source === 'github') {
+        alert('✅ Synced from GitHub!');
+      } else {
+        alert('ℹ️ Loaded from local storage.');
+      }
     } catch (error) {
       alert('❌ Sync failed: ' + error.message);
     }

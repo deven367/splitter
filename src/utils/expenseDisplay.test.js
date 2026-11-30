@@ -186,16 +186,20 @@ describe('getExpenseSplitSummary', () => {
 });
 
 describe('date input conversion helpers', () => {
-  it('converts dates to local YYYY-MM-DD and anchors parsed dates at local noon', () => {
-    const localDate = new Date(2026, 10, 8, 15, 30, 0);
-    expect(toDateInputValue(localDate)).toBe('2026-11-08');
+  it('converts dates to local YYYY-MM-DD, preserves current timestamp for today, and anchors other dates at local noon', () => {
+    const now = new Date(2026, 10, 29, 15, 30, 0);
+    expect(toDateInputValue(now)).toBe('2026-11-29');
 
-    const iso = fromDateInputValue('2026-11-08');
-    expect(toDateInputValue(iso)).toBe('2026-11-08');
+    // New expense dated today retains exact current timestamp
+    expect(fromDateInputValue('2026-11-29', null, now)).toBe(now.toISOString());
 
-    // Unchanged local date preserves exact original ISO timestamp
-    const originalIso = localDate.toISOString();
-    expect(fromDateInputValue('2026-11-08', originalIso)).toBe(originalIso);
+    // Past date anchors at local noon and preserves calendar day
+    const pastIso = fromDateInputValue('2026-11-08', null, now);
+    expect(toDateInputValue(pastIso)).toBe('2026-11-08');
+
+    // Unchanged local date on edit preserves original ISO timestamp
+    const originalIso = new Date(2026, 10, 8, 9, 15, 0).toISOString();
+    expect(fromDateInputValue('2026-11-08', originalIso, now)).toBe(originalIso);
   });
 });
 
