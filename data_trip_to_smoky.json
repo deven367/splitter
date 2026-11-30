@@ -5,6 +5,22 @@
   ],
   "expenses": [
     {
+      "id": 1796014503524,
+      "description": "Tropical smoothie cafe",
+      "amount": 32,
+      "paidBy": "Akanksha",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 16,
+        "Deven": 16
+      },
+      "splitType": "equal",
+      "date": "2026-11-27T17:00:00.000Z"
+    },
+    {
       "id": 1796014472868,
       "description": "Cafe con leche",
       "amount": 7,
