@@ -16,17 +16,23 @@ export function toDateInputValue(dateValue = new Date()) {
 }
 
 /**
- * Convert a YYYY-MM-DD input value into an ISO string anchored at local noon
- * so timezone offsets don't shift the displayed calendar day. Preserves
- * fallbackIso when the local calendar date is unchanged.
+ * Convert a YYYY-MM-DD input value into an ISO string.
+ * - Preserves fallbackIso when the local calendar date is unchanged.
+ * - Uses the current timestamp for new expenses dated today so same-day
+ *   entries retain distinct chronological order.
+ * - Anchors other dates at local noon so timezone offsets don't shift the day.
  */
-export function fromDateInputValue(dateStr, fallbackIso = null) {
+export function fromDateInputValue(dateStr, fallbackIso = null, now = new Date()) {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    return fallbackIso || new Date().toISOString();
+    return fallbackIso || now.toISOString();
   }
 
   if (fallbackIso && toDateInputValue(fallbackIso) === dateStr) {
     return fallbackIso;
+  }
+
+  if (!fallbackIso && dateStr === toDateInputValue(now)) {
+    return now.toISOString();
   }
 
   const [year, month, day] = dateStr.split('-').map(Number);

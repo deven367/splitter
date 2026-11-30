@@ -83,7 +83,7 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 ### [x] IMP-004: Drain synchronization using the latest complete snapshot
 
-**Status:** Fixed in `src/hooks/useGitHubSync.js` — per-group ref entries hold the latest `{ members, expenses }` snapshot and accumulated commit messages, draining the latest snapshot on every sync/retry and clearing timers on unmount.
+**Status:** Fixed in `src/hooks/useGitHubSync.js` and `src/hooks/useAppState.js` — per-group ref entries hold the latest `{ members, expenses }` snapshot and accumulated commit messages, draining the latest snapshot on every sync/retry, preserving pending snapshots across group switches/reloads, cancelling pending syncs on group deletion, warning via `beforeunload` while syncs are pending, and clearing timers on unmount.
 
 **Problem:** `useGitHubSync.performSync` can schedule a follow-up using the earlier invocation's `members` and `expenses`. Mutations queued during an active request may therefore be committed with stale data.
 

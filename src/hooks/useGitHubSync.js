@@ -34,8 +34,20 @@ export function useGitHubSync(currentGroup) {
 
   useEffect(() => {
     isMountedRef.current = true;
+    const handleBeforeUnload = (event) => {
+      const hasPending = Array.from(pendingByGroupRef.current.values()).some(
+        entry => entry.messages.length > 0 || entry.isSyncing
+      );
+      if (hasPending) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
       isMountedRef.current = false;
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       pendingByGroupRef.current.forEach(entry => {
         if (entry.timerId) clearTimeout(entry.timerId);
       });
@@ -66,8 +78,9 @@ export function useGitHubSync(currentGroup) {
 
     if (!token || !repo) {
       const savedGroups = localStorage.getItem('splitter_groups');
-      if (savedGroups) setGroups(JSON.parse(savedGroups));
-      return;
+      const parsed = savedGroups ? JSON.parse(savedGroups) : ['default'];
+      if (savedGroups) setGroups(parsed);
+      return parsed;
     }
 
     try {
@@ -84,7 +97,7 @@ export function useGitHubSync(currentGroup) {
       if (response.status === 404) {
         setGroups(['default']);
         await saveGroupsToGitHub(['default'], configOverride);
-        return;
+        return ['default'];
       }
 
       if (!response.ok) {
@@ -96,13 +109,16 @@ export function useGitHubSync(currentGroup) {
       const loadedGroups = JSON.parse(base64ToUtf8(data.content));
       setGroups(loadedGroups);
       localStorage.setItem('splitter_groups', JSON.stringify(loadedGroups));
+      return loadedGroups;
     } catch (error) {
       if (strict) {
         throw error;
       }
       console.error('Failed to load groups:', error);
       const savedGroups = localStorage.getItem('splitter_groups');
-      if (savedGroups) setGroups(JSON.parse(savedGroups));
+      const parsed = savedGroups ? JSON.parse(savedGroups) : ['default'];
+      if (savedGroups) setGroups(parsed);
+      return parsed;
     }
   };
 
@@ -269,15 +285,55 @@ export function useGitHubSync(currentGroup) {
     } catch (error) {
       console.error('Sync failed:', error);
       setSafeSyncStatus('error');
-      entry.messages = [...messages, ...entry.messages];
+      if (pendingByGroupRef.current.get(group) === entry) {
+        entry.messages = [...messages, ...entry.messages];
+      }
     }
 
     entry.isSyncing = false;
 
-    if (entry.messages.length > 0 && isMountedRef.current) {
+    if (
+      pendingByGroupRef.current.get(group) === entry &&
+      entry.messages.length > 0 &&
+      isMountedRef.current
+    ) {
       if (entry.timerId) clearTimeout(entry.timerId);
       entry.timerId = setTimeout(() => performSync(group), SYNC_DELAY);
     }
+  };
+
+  // Return any unsynced local snapshot for a group so reloads don't clobber pending edits
+  const getPendingSnapshot = (group = currentGroup) => {
+    const entry = pendingByGroupRef.current.get(group);
+    if (!entry) return null;
+    if (entry.messages.length > 0 || entry.isSyncing) {
+      return entry.snapshot;
+    }
+    return null;
+  };
+
+  // Immediately flush a group's pending debounced sync (e.g., before manual pull)
+  const flushPendingSync = async (group = currentGroup) => {
+    const entry = pendingByGroupRef.current.get(group);
+    if (!entry) return;
+    if (entry.timerId) {
+      clearTimeout(entry.timerId);
+      entry.timerId = null;
+    }
+    if (entry.messages.length > 0 && !entry.isSyncing) {
+      await performSync(group);
+    }
+  };
+
+  // Cancel any pending debounced sync for a deleted group so it cannot be recreated
+  const cancelPendingSync = (group) => {
+    const entry = pendingByGroupRef.current.get(group);
+    if (!entry) return;
+    if (entry.timerId) {
+      clearTimeout(entry.timerId);
+    }
+    entry.messages = [];
+    pendingByGroupRef.current.delete(group);
   };
 
   // Queue sync operation with the latest complete snapshot for the target group
@@ -309,6 +365,7 @@ export function useGitHubSync(currentGroup) {
 
   // Delete group data file (404 is idempotent; other failures throw)
   const deleteGroupDataFile = async (groupName) => {
+    cancelPendingSync(groupName);
     const { token, repo, branch } = githubConfigRef.current;
 
     if (!token || !repo) return;
@@ -380,6 +437,9 @@ export function useGitHubSync(currentGroup) {
     loadFromGitHub,
     commitToGitHub,
     queueSync,
+    getPendingSnapshot,
+    flushPendingSync,
+    cancelPendingSync,
     deleteGroupDataFile
   };
 }

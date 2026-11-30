@@ -17,8 +17,23 @@ export function useAppState(currentGroup, githubSync) {
       requestId === loadRequestIdRef.current && group === activeGroupRef.current
     );
 
+    if (!strict && githubSync.getPendingSnapshot) {
+      const pending = githubSync.getPendingSnapshot(group);
+      if (pending) {
+        const stale = !isLatestForActiveGroup();
+        if (!stale) {
+          setMembers(pending.members);
+          setExpenses(pending.expenses);
+        }
+        return { source: 'pending', members: pending.members, expenses: pending.expenses, stale };
+      }
+    }
+
     if (config.token && config.repo) {
       try {
+        if (strict && githubSync.flushPendingSync) {
+          await githubSync.flushPendingSync(group);
+        }
         const data = await githubSync.loadFromGitHub(group, configOverride);
         const stale = !isLatestForActiveGroup();
         if (!stale) {
