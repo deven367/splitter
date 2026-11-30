@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  filterExpenses,
   formatExpenseDateBadge,
+  fromDateInputValue,
   getExpenseSplitSummary,
   getMemberColorIndex,
-  getMemberInitial
+  getMemberInitial,
+  toDateInputValue
 } from './expenseDisplay';
 
 describe('formatExpenseDateBadge', () => {
@@ -179,5 +182,38 @@ describe('getExpenseSplitSummary', () => {
     expect(summary.targetMember).toBe('Deven');
     expect(summary.expandable).toBe(false);
     expect(summary.breakdown).toEqual([]);
+  });
+});
+
+describe('date input conversion helpers', () => {
+  it('converts dates to local YYYY-MM-DD and anchors parsed dates at local noon', () => {
+    const localDate = new Date(2026, 10, 8, 15, 30, 0);
+    expect(toDateInputValue(localDate)).toBe('2026-11-08');
+
+    const iso = fromDateInputValue('2026-11-08');
+    expect(toDateInputValue(iso)).toBe('2026-11-08');
+
+    // Unchanged local date preserves exact original ISO timestamp
+    const originalIso = localDate.toISOString();
+    expect(fromDateInputValue('2026-11-08', originalIso)).toBe(originalIso);
+  });
+});
+
+describe('filterExpenses', () => {
+  const sample = [
+    { id: 1, description: 'Costco Gas', paidBy: 'Deven', splitBetween: ['Deven', 'Akanksha'] },
+    { id: 2, description: 'Payment', paidBy: 'Rahul', splitBetween: ['Deven'], type: 'payment' },
+    { id: 3, description: 'Kroger Milk', paidBy: 'Rahul', splitBetween: ['Rahul', 'Deven'] }
+  ];
+
+  it('filters by description or participant name case-insensitively', () => {
+    expect(filterExpenses(sample, { query: 'costco' }).map(e => e.id)).toEqual([1]);
+    expect(filterExpenses(sample, { query: 'akanksha' }).map(e => e.id)).toEqual([1]);
+    expect(filterExpenses(sample, { query: 'rahul' }).map(e => e.id)).toEqual([2, 3]);
+  });
+
+  it('supports hiding payments independently or combined with search', () => {
+    expect(filterExpenses(sample, { hidePayments: true }).map(e => e.id)).toEqual([1, 3]);
+    expect(filterExpenses(sample, { query: 'rahul', hidePayments: true }).map(e => e.id)).toEqual([3]);
   });
 });

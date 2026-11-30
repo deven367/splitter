@@ -5,6 +5,7 @@ import {
   calculateSettlements,
   calculateTotalSpending,
   getInitialEditSplitState,
+  getSplitAllocationStatus,
   roundCurrency
 } from './calculations';
 
@@ -187,5 +188,57 @@ describe('getInitialEditSplitState', () => {
       splits: { Akanksha: 11, Deven: 11 }
     };
     expect(getInitialEditSplitState(legacyEqual).splitType).toBe('equal');
+  });
+});
+
+describe('getSplitAllocationStatus', () => {
+  it('tracks remaining, balanced, and over-allocated states for custom dollar splits', () => {
+    expect(getSplitAllocationStatus({
+      amount: '25.20',
+      splitType: 'custom',
+      splitBetween: ['Akanksha', 'Deven'],
+      customSplits: { Akanksha: '13.86', Deven: '11.34' }
+    })).toMatchObject({ status: 'balanced', label: 'Balanced ✓' });
+
+    expect(getSplitAllocationStatus({
+      amount: '25.20',
+      splitType: 'custom',
+      splitBetween: ['Akanksha', 'Deven'],
+      customSplits: { Akanksha: '15.00', Deven: '6.00' }
+    })).toMatchObject({ status: 'under', remaining: 4.2, label: '$4.20 left' });
+
+    expect(getSplitAllocationStatus({
+      amount: '25.20',
+      splitType: 'custom',
+      splitBetween: ['Akanksha', 'Deven'],
+      customSplits: { Akanksha: '20.00', Deven: '10.00' }
+    })).toMatchObject({ status: 'over', label: '$4.80 over' });
+  });
+
+  it('tracks remaining, balanced, and over-allocated states for percentage splits', () => {
+    expect(getSplitAllocationStatus({
+      amount: '25.20',
+      splitType: 'percentage',
+      splitBetween: ['Akanksha', 'Deven'],
+      percentageSplits: { Akanksha: '55', Deven: '45' }
+    })).toMatchObject({ status: 'balanced', label: '100% allocated ✓' });
+
+    expect(getSplitAllocationStatus({
+      amount: '25.20',
+      splitType: 'percentage',
+      splitBetween: ['Akanksha', 'Deven'],
+      percentageSplits: { Akanksha: '55', Deven: '30' }
+    })).toMatchObject({ status: 'under', remaining: 15, label: '15% left' });
+
+    expect(getSplitAllocationStatus({
+      amount: '25.20',
+      splitType: 'percentage',
+      splitBetween: ['Akanksha', 'Deven'],
+      percentageSplits: { Akanksha: '60', Deven: '50' }
+    })).toMatchObject({ status: 'over', label: '10% over 100%' });
+  });
+
+  it('returns null for equal splits', () => {
+    expect(getSplitAllocationStatus({ amount: '20', splitType: 'equal', splitBetween: ['A', 'B'] })).toBeNull();
   });
 });

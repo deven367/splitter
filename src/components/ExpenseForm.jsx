@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
-import { buildSplits, roundCurrency } from '../utils/calculations';
+import { buildSplits, getSplitAllocationStatus, roundCurrency } from '../utils/calculations';
+import { fromDateInputValue, toDateInputValue } from '../utils/expenseDisplay';
 
 function ExpenseForm({ members, onAddExpense }) {
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(() => toDateInputValue());
   const [paidBy, setPaidBy] = useState('');
   const [splitType, setSplitType] = useState('equal');
   const [splitBetween, setSplitBetween] = useState(new Set());
@@ -55,19 +57,27 @@ function ExpenseForm({ members, onAddExpense }) {
       splits: result.splits,
       splitType: result.splitType,
       ...(result.percentages ? { percentages: result.percentages } : {}),
-      date: new Date().toISOString()
+      date: fromDateInputValue(date)
     };
 
     onAddExpense(expense);
 
     setDescription('');
     setAmount('');
+    setDate(toDateInputValue());
     setSplitType('equal');
     setCustomSplits({});
     setPercentageSplits({});
   };
 
   const selectedMembers = Array.from(splitBetween);
+  const allocationStatus = getSplitAllocationStatus({
+    amount,
+    splitType,
+    splitBetween: selectedMembers,
+    customSplits,
+    percentageSplits
+  });
 
   return (
     <section className="card">
@@ -113,6 +123,14 @@ function ExpenseForm({ members, onAddExpense }) {
               <option value="custom">Custom</option>
             </select>
           </div>
+          <div className="form-field form-field-date">
+            <label>Date</label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
         </div>
         <div className="form-row">
           <label>Split between</label>
@@ -133,7 +151,14 @@ function ExpenseForm({ members, onAddExpense }) {
 
         {splitType === 'custom' && (
           <div className="form-row">
-            <label>Custom Amounts</label>
+            <div className="split-header-row">
+              <label>Custom Amounts</label>
+              {allocationStatus && (
+                <span className={`allocation-pill allocation-pill-${allocationStatus.status}`}>
+                  {allocationStatus.label}
+                </span>
+              )}
+            </div>
             <div className="custom-split-grid">
               {selectedMembers.map(member => (
                 <div key={member} className="custom-split-input">
@@ -154,7 +179,14 @@ function ExpenseForm({ members, onAddExpense }) {
 
         {splitType === 'percentage' && (
           <div className="form-row">
-            <label>Percentage Split</label>
+            <div className="split-header-row">
+              <label>Percentage Split</label>
+              {allocationStatus && (
+                <span className={`allocation-pill allocation-pill-${allocationStatus.status}`}>
+                  {allocationStatus.label}
+                </span>
+              )}
+            </div>
             <div className="custom-split-grid">
               {selectedMembers.map(member => (
                 <div key={member} className="custom-split-input">

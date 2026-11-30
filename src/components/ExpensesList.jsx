@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { calculateTotalSpending } from '../utils/calculations';
 import {
+  filterExpenses,
   formatExpenseDateBadge,
   getExpenseSplitSummary,
   getMemberColorIndex,
@@ -9,8 +10,14 @@ import {
 
 function ExpensesList({ expenses, members = [], onDeleteExpense, onEditExpense }) {
   const [expandedIds, setExpandedIds] = useState(() => new Set());
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hidePayments, setHidePayments] = useState(false);
+
   const total = calculateTotalSpending(expenses);
   const expenseCount = expenses.filter(e => e.type !== 'payment').length;
+  const hasPayments = expenses.some(e => e.type === 'payment');
+  const visibleExpenses = filterExpenses(expenses, { query: searchQuery, hidePayments });
+  const isFiltered = Boolean(searchQuery.trim()) || hidePayments;
 
   const toggleExpanded = (id) => {
     setExpandedIds(prev => {
@@ -34,11 +41,61 @@ function ExpensesList({ expenses, members = [], onDeleteExpense, onEditExpense }
           </span>
         )}
       </h2>
+      {expenses.length > 0 && (
+        <div className="expenses-filter-bar">
+          <div className="expenses-search-wrap">
+            <input
+              type="text"
+              className="expenses-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter by description or person..."
+              aria-label="Filter expenses"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="expenses-search-clear"
+                aria-label="Clear filter"
+                onClick={() => setSearchQuery('')}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          {hasPayments && (
+            <button
+              type="button"
+              className={`expenses-filter-toggle ${hidePayments ? 'active' : ''}`}
+              aria-pressed={hidePayments}
+              onClick={() => setHidePayments(prev => !prev)}
+            >
+              {hidePayments ? 'Payments hidden' : 'Hide payments'}
+            </button>
+          )}
+        </div>
+      )}
       <div className="expenses-list">
         {expenses.length === 0 ? (
           <p className="empty-state">No expenses yet.</p>
+        ) : visibleExpenses.length === 0 ? (
+          <p className="empty-state">
+            No matching expenses.{' '}
+            {isFiltered && (
+              <button
+                type="button"
+                className="link-reset-btn"
+                onClick={() => {
+                  setSearchQuery('');
+                  setHidePayments(false);
+                }}
+              >
+                Reset filters
+              </button>
+            )}
+          </p>
         ) : (
-          expenses.map(expense => {
+          visibleExpenses.map(expense => {
             const isPayment = expense.type === 'payment';
             const dateBadge = formatExpenseDateBadge(expense.date);
             const summary = getExpenseSplitSummary(expense, members);
