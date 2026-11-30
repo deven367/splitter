@@ -5,6 +5,20 @@
   ],
   "expenses": [
     {
+      "id": 1796015345476,
+      "description": "Payment",
+      "amount": 339.53,
+      "paidBy": "Akanksha",
+      "splitBetween": [
+        "Deven"
+      ],
+      "splits": {
+        "Deven": 339.53
+      },
+      "date": "2026-11-30T05:09:05.476Z",
+      "type": "payment"
+    },
+    {
       "id": 1796014701505,
       "description": "Crepe coffee",
       "amount": 6.67,
