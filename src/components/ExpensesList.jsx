@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { calculateTotalSpending } from '../utils/calculations';
 import {
   formatExpenseDateBadge,
   getExpenseSplitSummary,
@@ -8,7 +9,8 @@ import {
 
 function ExpensesList({ expenses, members = [], onDeleteExpense, onEditExpense }) {
   const [expandedIds, setExpandedIds] = useState(() => new Set());
-  const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const total = calculateTotalSpending(expenses);
+  const expenseCount = expenses.filter(e => e.type !== 'payment').length;
 
   const toggleExpanded = (id) => {
     setExpandedIds(prev => {
@@ -26,8 +28,10 @@ function ExpensesList({ expenses, members = [], onDeleteExpense, onEditExpense }
     <section className="card">
       <h2>
         📋 Expenses
-        {expenses.length > 0 && (
-          <span className="total-badge">${total.toFixed(2)}</span>
+        {expenseCount > 0 && (
+          <span className="total-badge" title="Total spending (excludes settlement payments)">
+            ${total.toFixed(2)}
+          </span>
         )}
       </h2>
       <div className="expenses-list">

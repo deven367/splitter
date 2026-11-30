@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-function SettingsModal({ githubConfig, onSave, onClose, onLoadData, loadGroups }) {
+function SettingsModal({ githubConfig, onConnect, onClose }) {
   const [token, setToken] = useState(githubConfig.token);
   const [repo, setRepo] = useState(githubConfig.repo);
   const [branch, setBranch] = useState(githubConfig.branch || 'main');
@@ -20,10 +20,7 @@ function SettingsModal({ githubConfig, onSave, onClose, onLoadData, loadGroups }
 
     try {
       setStatus({ message: '⏳ Connecting...', type: '' });
-      onSave(config);
-
-      await loadGroups();
-      await onLoadData();
+      await onConnect(config);
 
       setStatus({ message: '✅ Connected! Data loaded from GitHub.', type: 'success' });
       setTimeout(onClose, 1500);
