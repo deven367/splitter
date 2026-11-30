@@ -300,6 +300,7 @@ function App() {
 
           <ExpensesList
             expenses={appState.expenses}
+            members={appState.members}
             onDeleteExpense={(id) => {
               if (!confirm('Delete this expense?')) return;
 
