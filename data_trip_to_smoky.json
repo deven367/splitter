@@ -5,6 +5,22 @@
   ],
   "expenses": [
     {
+      "id": 1796014337018,
+      "description": "Dinner",
+      "amount": 50,
+      "paidBy": "Akanksha",
+      "splitBetween": [
+        "Akanksha",
+        "Deven"
+      ],
+      "splits": {
+        "Akanksha": 25,
+        "Deven": 25
+      },
+      "splitType": "equal",
+      "date": "2026-11-25T17:00:00.000Z"
+    },
+    {
       "id": 1796006047557,
       "description": "Final gas",
       "amount": 22,
