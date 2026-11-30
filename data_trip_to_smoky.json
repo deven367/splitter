@@ -5,6 +5,22 @@
   ],
   "expenses": [
     {
+      "id": 1796014701505,
+      "description": "Crepe coffee",
+      "amount": 6.67,
+      "paidBy": "Deven",
+      "splitBetween": [
+        "Deven",
+        "Akanksha"
+      ],
+      "splits": {
+        "Deven": 3.33,
+        "Akanksha": 3.34
+      },
+      "splitType": "equal",
+      "date": "2026-11-26T17:00:00.000Z"
+    },
+    {
       "id": 1796014551396,
       "description": "Costco pizza",
       "amount": 2.17,
