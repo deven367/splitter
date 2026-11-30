@@ -5,6 +5,20 @@
   ],
   "expenses": [
     {
+      "id": 1796014551396,
+      "description": "Costco pizza",
+      "amount": 2.17,
+      "paidBy": "Akanksha",
+      "splitBetween": [
+        "Deven"
+      ],
+      "splits": {
+        "Deven": 2.17
+      },
+      "splitType": "equal",
+      "date": "2026-11-30T04:55:51.396Z"
+    },
+    {
       "id": 1796014532628,
       "description": "Mini-golf + mirror maze",
       "amount": 26.82,
