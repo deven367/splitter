@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { calculatePercentageSplits, checkIfEqualSplit, checkIfPercentageSplit } from '../utils/calculations';
+import { buildSplits, getInitialEditSplitState, roundCurrency } from '../utils/calculations';
 
 function EditExpenseModal({ expense, members, onClose, onSave }) {
   const [description, setDescription] = useState(expense.description);
@@ -11,22 +11,10 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
   const [percentageSplits, setPercentageSplits] = useState({});
 
   useEffect(() => {
-    const isEqual = checkIfEqualSplit(expense);
-    const isPercentage = checkIfPercentageSplit(expense);
-
-    if (isPercentage) {
-      setSplitType('percentage');
-      const percentages = {};
-      Object.entries(expense.splits).forEach(([member, amt]) => {
-        percentages[member] = ((amt / expense.amount) * 100).toFixed(2);
-      });
-      setPercentageSplits(percentages);
-    } else if (!isEqual) {
-      setSplitType('custom');
-      setCustomSplits(expense.splits);
-    } else {
-      setSplitType('equal');
-    }
+    const initial = getInitialEditSplitState(expense);
+    setSplitType(initial.splitType);
+    setCustomSplits(initial.customSplits);
+    setPercentageSplits(initial.percentageSplits);
   }, [expense]);
 
   const handleSplitToggle = (member) => {
@@ -47,50 +35,34 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
     if (splitBetween.size === 0) { alert('Please select at least one person to split with'); return; }
 
     const splitBetweenArray = Array.from(splitBetween);
-    let splits = {};
+    const result = buildSplits({
+      amount: amountNum,
+      splitType,
+      splitBetween: splitBetweenArray,
+      customSplits,
+      percentageSplits
+    });
 
-    if (splitType === 'equal') {
-      const perPerson = amountNum / splitBetweenArray.length;
-      splitBetweenArray.forEach(member => {
-        splits[member] = Math.round(perPerson * 100) / 100;
-      });
-
-      const totalSplit = Object.values(splits).reduce((a, b) => a + b, 0);
-      const diff = Math.round((amountNum - totalSplit) * 100) / 100;
-      if (diff !== 0) splits[splitBetweenArray[0]] += diff;
-    } else if (splitType === 'percentage') {
-      const result = calculatePercentageSplits(amountNum, splitBetweenArray, (member) => {
-        return parseFloat(percentageSplits[member]) || 0;
-      });
-
-      if (result.error) {
-        alert(result.error);
-        return;
-      }
-
-      splits = result.splits;
-    } else {
-      let totalCustom = 0;
-      splitBetweenArray.forEach(member => {
-        const customAmount = parseFloat(customSplits[member]) || 0;
-        splits[member] = customAmount;
-        totalCustom += customAmount;
-      });
-
-      if (Math.abs(totalCustom - amountNum) > 0.01) {
-        alert(`Custom splits ($${totalCustom.toFixed(2)}) must equal the total ($${amountNum.toFixed(2)})`);
-        return;
-      }
+    if (result.error) {
+      alert(result.error);
+      return;
     }
 
     const updatedExpense = {
       ...expense,
       description: description.trim(),
-      amount: amountNum,
+      amount: roundCurrency(amountNum),
       paidBy,
       splitBetween: splitBetweenArray,
-      splits
+      splits: result.splits,
+      splitType: result.splitType
     };
+
+    if (result.percentages) {
+      updatedExpense.percentages = result.percentages;
+    } else {
+      delete updatedExpense.percentages;
+    }
 
     onSave(updatedExpense);
     onClose();

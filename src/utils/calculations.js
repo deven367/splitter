@@ -1,4 +1,22 @@
 /**
+ * Round a currency number to two decimal places without floating-point drift.
+ */
+export function roundCurrency(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Sum spending across normal expenses, excluding settlement payments.
+ */
+export function calculateTotalSpending(expenses) {
+  return roundCurrency(
+    expenses.reduce((sum, expense) => (
+      expense.type === 'payment' ? sum : sum + (Number(expense.amount) || 0)
+    ), 0)
+  );
+}
+
+/**
  * Calculate balances for all members.
  */
 export function calculateBalances(members, expenses) {
@@ -67,23 +85,151 @@ export function calculatePercentageSplits(amount, splitBetween, getPercentageFn)
 
   splitBetween.forEach(member => {
     const percentage = getPercentageFn(member);
-    percentages[member] = percentage;
-    totalPercentage += percentage;
+    if (!Number.isFinite(percentage) || percentage < 0) {
+      percentages[member] = NaN;
+    } else {
+      percentages[member] = percentage;
+      totalPercentage += percentage;
+    }
   });
+
+  if (Object.values(percentages).some(p => Number.isNaN(p))) {
+    return { error: 'Percentages must be valid non-negative numbers' };
+  }
 
   if (Math.abs(totalPercentage - 100) > 0.01) {
     return { error: `Percentages must sum to 100% (currently ${totalPercentage.toFixed(2)}%)` };
   }
 
   splitBetween.forEach(member => {
-    splits[member] = Math.round((amount * percentages[member] / 100) * 100) / 100;
+    splits[member] = roundCurrency(amount * percentages[member] / 100);
   });
 
   const totalSplit = Object.values(splits).reduce((a, b) => a + b, 0);
-  const diff = Math.round((amount - totalSplit) * 100) / 100;
-  if (diff !== 0) splits[splitBetween[0]] += diff;
+  const diff = roundCurrency(amount - totalSplit);
+  if (diff !== 0) {
+    splits[splitBetween[0]] = roundCurrency(splits[splitBetween[0]] + diff);
+  }
 
-  return { splits };
+  return { splits, percentages };
+}
+
+/**
+ * Build and validate equal, percentage, or custom splits for an expense.
+ */
+export function buildSplits({ amount, splitType = 'equal', splitBetween = [], customSplits = {}, percentageSplits = {} }) {
+  const amountNum = Number(amount);
+  if (!Number.isFinite(amountNum) || amountNum <= 0) {
+    return { error: 'Please enter a valid amount' };
+  }
+
+  if (!Array.isArray(splitBetween) || splitBetween.length === 0) {
+    return { error: 'Please select at least one person to split with' };
+  }
+
+  const roundedAmount = roundCurrency(amountNum);
+
+  if (splitType === 'equal') {
+    const splits = {};
+    const perPerson = roundedAmount / splitBetween.length;
+    splitBetween.forEach(member => {
+      splits[member] = roundCurrency(perPerson);
+    });
+
+    const totalSplit = Object.values(splits).reduce((a, b) => a + b, 0);
+    const diff = roundCurrency(roundedAmount - totalSplit);
+    if (diff !== 0) {
+      splits[splitBetween[0]] = roundCurrency(splits[splitBetween[0]] + diff);
+    }
+
+    return { splits, splitType: 'equal' };
+  }
+
+  if (splitType === 'percentage') {
+    const result = calculatePercentageSplits(roundedAmount, splitBetween, (member) => {
+      const raw = percentageSplits[member];
+      return raw === '' || raw === undefined || raw === null ? 0 : parseFloat(raw);
+    });
+
+    if (result.error) {
+      return { error: result.error };
+    }
+
+    return {
+      splits: result.splits,
+      splitType: 'percentage',
+      percentages: result.percentages
+    };
+  }
+
+  const splits = {};
+  let totalCustom = 0;
+
+  for (const member of splitBetween) {
+    const raw = customSplits[member];
+    const customAmount = raw === '' || raw === undefined || raw === null ? 0 : parseFloat(raw);
+    if (!Number.isFinite(customAmount) || customAmount < 0) {
+      return { error: `Invalid custom amount for ${member}` };
+    }
+    const rounded = roundCurrency(customAmount);
+    splits[member] = rounded;
+    totalCustom += rounded;
+  }
+
+  totalCustom = roundCurrency(totalCustom);
+  if (Math.abs(totalCustom - roundedAmount) > 0.01) {
+    return {
+      error: `Custom splits ($${totalCustom.toFixed(2)}) must equal the total ($${roundedAmount.toFixed(2)})`
+    };
+  }
+
+  return { splits, splitType: 'custom' };
+}
+
+/**
+ * Determine initial edit modal split mode and field values for an expense.
+ * Honors persisted splitType; falls back to equal vs custom for legacy records.
+ */
+export function getInitialEditSplitState(expense) {
+  const splits = expense?.splits && typeof expense.splits === 'object' ? expense.splits : {};
+  const amount = Number(expense?.amount) || 0;
+
+  if (expense?.splitType === 'percentage') {
+    const percentageSplits = {};
+    if (expense.percentages && typeof expense.percentages === 'object') {
+      Object.entries(expense.percentages).forEach(([member, pct]) => {
+        percentageSplits[member] = String(pct);
+      });
+    } else if (amount > 0) {
+      Object.entries(splits).forEach(([member, amt]) => {
+        percentageSplits[member] = ((amt / amount) * 100).toFixed(2);
+      });
+    }
+    return { splitType: 'percentage', customSplits: {}, percentageSplits };
+  }
+
+  if (expense?.splitType === 'custom') {
+    const customSplits = {};
+    Object.entries(splits).forEach(([member, amt]) => {
+      customSplits[member] = String(amt);
+    });
+    return { splitType: 'custom', customSplits, percentageSplits: {} };
+  }
+
+  if (expense?.splitType === 'equal') {
+    return { splitType: 'equal', customSplits: {}, percentageSplits: {} };
+  }
+
+  // Legacy records without persisted splitType: default unequal records to custom.
+  if (checkIfEqualSplit(expense)) {
+    return { splitType: 'equal', customSplits: {}, percentageSplits: {} };
+  }
+
+  const customSplits = {};
+  Object.entries(splits).forEach(([member, amt]) => {
+    customSplits[member] = String(amt);
+  });
+  return { splitType: 'custom', customSplits, percentageSplits: {} };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { calculatePercentageSplits } from '../utils/calculations';
+import { buildSplits, roundCurrency } from '../utils/calculations';
 
 function ExpenseForm({ members, onAddExpense }) {
   const [description, setDescription] = useState('');
@@ -11,9 +11,8 @@ function ExpenseForm({ members, onAddExpense }) {
   const [percentageSplits, setPercentageSplits] = useState({});
 
   useEffect(() => {
-    if (members.length > 0) {
-      setSplitBetween(new Set(members));
-    }
+    setSplitBetween(new Set(members));
+    setPaidBy(prev => (members.includes(prev) ? prev : ''));
   }, [members]);
 
   const handleSplitToggle = (member) => {
@@ -34,49 +33,28 @@ function ExpenseForm({ members, onAddExpense }) {
     if (splitBetween.size === 0) { alert('Please select at least one person to split with'); return; }
 
     const splitBetweenArray = Array.from(splitBetween);
-    let splits = {};
+    const result = buildSplits({
+      amount: amountNum,
+      splitType,
+      splitBetween: splitBetweenArray,
+      customSplits,
+      percentageSplits
+    });
 
-    if (splitType === 'equal') {
-      const perPerson = amountNum / splitBetweenArray.length;
-      splitBetweenArray.forEach(member => {
-        splits[member] = Math.round(perPerson * 100) / 100;
-      });
-
-      const totalSplit = Object.values(splits).reduce((a, b) => a + b, 0);
-      const diff = Math.round((amountNum - totalSplit) * 100) / 100;
-      if (diff !== 0) splits[splitBetweenArray[0]] += diff;
-    } else if (splitType === 'percentage') {
-      const result = calculatePercentageSplits(amountNum, splitBetweenArray, (member) => {
-        return parseFloat(percentageSplits[member]) || 0;
-      });
-
-      if (result.error) {
-        alert(result.error);
-        return;
-      }
-
-      splits = result.splits;
-    } else {
-      let totalCustom = 0;
-      splitBetweenArray.forEach(member => {
-        const customAmount = parseFloat(customSplits[member]) || 0;
-        splits[member] = customAmount;
-        totalCustom += customAmount;
-      });
-
-      if (Math.abs(totalCustom - amountNum) > 0.01) {
-        alert(`Custom splits ($${totalCustom.toFixed(2)}) must equal the total ($${amountNum.toFixed(2)})`);
-        return;
-      }
+    if (result.error) {
+      alert(result.error);
+      return;
     }
 
     const expense = {
       id: Date.now(),
       description: description.trim(),
-      amount: amountNum,
+      amount: roundCurrency(amountNum),
       paidBy,
       splitBetween: splitBetweenArray,
-      splits,
+      splits: result.splits,
+      splitType: result.splitType,
+      ...(result.percentages ? { percentages: result.percentages } : {}),
       date: new Date().toISOString()
     };
 
