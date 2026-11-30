@@ -3,6 +3,63 @@ import { checkIfEqualSplit } from './calculations';
 export const MEMBER_AVATAR_COLORS = 6;
 
 /**
+ * Format a Date or ISO string into a local YYYY-MM-DD string for <input type="date">.
+ */
+export function toDateInputValue(dateValue = new Date()) {
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Convert a YYYY-MM-DD input value into an ISO string anchored at local noon
+ * so timezone offsets don't shift the displayed calendar day. Preserves
+ * fallbackIso when the local calendar date is unchanged.
+ */
+export function fromDateInputValue(dateStr, fallbackIso = null) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return fallbackIso || new Date().toISOString();
+  }
+
+  if (fallbackIso && toDateInputValue(fallbackIso) === dateStr) {
+    return fallbackIso;
+  }
+
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(year, month - 1, day, 12, 0, 0).toISOString();
+}
+
+/**
+ * Filter expenses by text query (description or participant names) and payment visibility.
+ */
+export function filterExpenses(expenses, { query = '', hidePayments = false } = {}) {
+  const normalized = String(query || '').trim().toLowerCase();
+
+  return expenses.filter(expense => {
+    if (hidePayments && expense.type === 'payment') {
+      return false;
+    }
+
+    if (!normalized) {
+      return true;
+    }
+
+    const haystack = [
+      expense.type === 'payment' ? 'payment' : '',
+      expense.description || '',
+      expense.paidBy || '',
+      ...(Array.isArray(expense.splitBetween) ? expense.splitBetween : [])
+    ].join(' ').toLowerCase();
+
+    return haystack.includes(normalized);
+  });
+}
+
+/**
  * Format an ISO or parseable date string into compact calendar badge parts.
  */
 export function formatExpenseDateBadge(dateValue, now = new Date()) {

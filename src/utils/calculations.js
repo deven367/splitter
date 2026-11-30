@@ -187,6 +187,58 @@ export function buildSplits({ amount, splitType = 'equal', splitBetween = [], cu
 }
 
 /**
+ * Compute live allocation status for custom dollar or percentage split inputs.
+ */
+export function getSplitAllocationStatus({ amount, splitType, splitBetween = [], customSplits = {}, percentageSplits = {} }) {
+  if (splitType === 'percentage') {
+    let allocated = 0;
+    splitBetween.forEach(member => {
+      const val = parseFloat(percentageSplits[member]);
+      if (Number.isFinite(val) && val > 0) {
+        allocated += val;
+      }
+    });
+    allocated = roundCurrency(allocated);
+    const remaining = roundCurrency(100 - allocated);
+
+    if (Math.abs(remaining) <= 0.01) {
+      return { status: 'balanced', allocated, remaining: 0, label: '100% allocated ✓' };
+    }
+    if (remaining > 0) {
+      return { status: 'under', allocated, remaining, label: `${remaining.toFixed(remaining % 1 === 0 ? 0 : 2)}% left` };
+    }
+    const over = Math.abs(remaining);
+    return { status: 'over', allocated, remaining, label: `${over.toFixed(over % 1 === 0 ? 0 : 2)}% over 100%` };
+  }
+
+  if (splitType === 'custom') {
+    const target = roundCurrency(parseFloat(amount) || 0);
+    let allocated = 0;
+    splitBetween.forEach(member => {
+      const val = parseFloat(customSplits[member]);
+      if (Number.isFinite(val) && val > 0) {
+        allocated += val;
+      }
+    });
+    allocated = roundCurrency(allocated);
+    const remaining = roundCurrency(target - allocated);
+
+    if (target <= 0) {
+      return { status: 'neutral', allocated, remaining: 0, label: 'Enter total amount' };
+    }
+    if (Math.abs(remaining) <= 0.01) {
+      return { status: 'balanced', allocated, remaining: 0, label: 'Balanced ✓' };
+    }
+    if (remaining > 0) {
+      return { status: 'under', allocated, remaining, label: `$${remaining.toFixed(2)} left` };
+    }
+    return { status: 'over', allocated, remaining, label: `$${Math.abs(remaining).toFixed(2)} over` };
+  }
+
+  return null;
+}
+
+/**
  * Determine initial edit modal split mode and field values for an expense.
  * Honors persisted splitType; falls back to equal vs custom for legacy records.
  */

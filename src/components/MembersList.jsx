@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getMemberColorIndex, getMemberInitial } from '../utils/expenseDisplay';
 
 function MembersList({ members, onAddMember, onRemoveMember }) {
   const [memberName, setMemberName] = useState('');
@@ -42,8 +43,21 @@ function MembersList({ members, onAddMember, onRemoveMember }) {
         ) : (
           members.map(member => (
             <span key={member} className="member-tag">
+              <span
+                className={`member-avatar member-avatar-${getMemberColorIndex(member, members)}`}
+                aria-hidden="true"
+              >
+                {getMemberInitial(member)}
+              </span>
               {member}
-              <button className="remove-btn" onClick={() => onRemoveMember(member)}>&times;</button>
+              <button
+                type="button"
+                className="remove-btn"
+                aria-label={`Remove ${member}`}
+                onClick={() => onRemoveMember(member)}
+              >
+                &times;
+              </button>
             </span>
           ))
         )}

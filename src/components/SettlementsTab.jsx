@@ -1,4 +1,5 @@
 import { calculateSettlements } from '../utils/calculations';
+import { getMemberColorIndex, getMemberInitial } from '../utils/expenseDisplay';
 
 function SettlementsTab({ members, expenses, onSettleUp, onPartialPayment }) {
   const settlements = calculateSettlements(members, expenses);
@@ -12,9 +13,25 @@ function SettlementsTab({ members, expenses, onSettleUp, onPartialPayment }) {
       {settlements.map((s, index) => (
         <div key={index} className="settlement-item">
           <div className="settlement-info">
-            <strong>{s.from}</strong>
-            <span className="arrow">→</span>
-            <strong>{s.to}</strong>
+            <span className="expense-member-pill">
+              <span
+                className={`member-avatar member-avatar-${getMemberColorIndex(s.from, members)}`}
+                aria-hidden="true"
+              >
+                {getMemberInitial(s.from)}
+              </span>
+              {s.from}
+            </span>
+            <span className="arrow" aria-hidden="true">→</span>
+            <span className="expense-member-pill">
+              <span
+                className={`member-avatar member-avatar-${getMemberColorIndex(s.to, members)}`}
+                aria-hidden="true"
+              >
+                {getMemberInitial(s.to)}
+              </span>
+              {s.to}
+            </span>
             <span className="settlement-amount">${s.amount.toFixed(2)}</span>
           </div>
           <div className="settlement-actions">

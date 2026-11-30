@@ -1,9 +1,16 @@
 import { useState, useEffect } from 'react';
-import { buildSplits, getInitialEditSplitState, roundCurrency } from '../utils/calculations';
+import {
+  buildSplits,
+  getInitialEditSplitState,
+  getSplitAllocationStatus,
+  roundCurrency
+} from '../utils/calculations';
+import { fromDateInputValue, toDateInputValue } from '../utils/expenseDisplay';
 
 function EditExpenseModal({ expense, members, onClose, onSave }) {
   const [description, setDescription] = useState(expense.description);
   const [amount, setAmount] = useState(expense.amount);
+  const [date, setDate] = useState(() => toDateInputValue(expense.date));
   const [paidBy, setPaidBy] = useState(expense.paidBy);
   const [splitType, setSplitType] = useState('equal');
   const [splitBetween, setSplitBetween] = useState(new Set(expense.splitBetween));
@@ -12,6 +19,7 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
 
   useEffect(() => {
     const initial = getInitialEditSplitState(expense);
+    setDate(toDateInputValue(expense.date));
     setSplitType(initial.splitType);
     setCustomSplits(initial.customSplits);
     setPercentageSplits(initial.percentageSplits);
@@ -55,7 +63,8 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
       paidBy,
       splitBetween: splitBetweenArray,
       splits: result.splits,
-      splitType: result.splitType
+      splitType: result.splitType,
+      date: fromDateInputValue(date, expense.date)
     };
 
     if (result.percentages) {
@@ -75,6 +84,13 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
   };
 
   const selectedMembers = Array.from(splitBetween);
+  const allocationStatus = getSplitAllocationStatus({
+    amount,
+    splitType,
+    splitBetween: selectedMembers,
+    customSplits,
+    percentageSplits
+  });
 
   return (
     <div className="modal" onClick={handleModalClick}>
@@ -121,6 +137,14 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
                 <option value="custom">Custom</option>
               </select>
             </div>
+            <div className="form-field form-field-date">
+              <label>Date</label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </div>
           </div>
           <div className="form-row">
             <label>Split between</label>
@@ -141,7 +165,14 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
 
           {splitType === 'custom' && (
             <div className="form-row">
-              <label>Custom Amounts</label>
+              <div className="split-header-row">
+                <label>Custom Amounts</label>
+                {allocationStatus && (
+                  <span className={`allocation-pill allocation-pill-${allocationStatus.status}`}>
+                    {allocationStatus.label}
+                  </span>
+                )}
+              </div>
               <div className="custom-split-grid">
                 {selectedMembers.map(member => (
                   <div key={member} className="custom-split-input">
@@ -162,7 +193,14 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
 
           {splitType === 'percentage' && (
             <div className="form-row">
-              <label>Percentage Split</label>
+              <div className="split-header-row">
+                <label>Percentage Split</label>
+                {allocationStatus && (
+                  <span className={`allocation-pill allocation-pill-${allocationStatus.status}`}>
+                    {allocationStatus.label}
+                  </span>
+                )}
+              </div>
               <div className="custom-split-grid">
                 {selectedMembers.map(member => (
                   <div key={member} className="custom-split-input">
