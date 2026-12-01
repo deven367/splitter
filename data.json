@@ -5,6 +5,26 @@
   ],
   "expenses": [
     {
+      "id": 1796148434889,
+      "description": "Rent + previous balance",
+      "amount": 586.91,
+      "paidBy": "Rahul",
+      "splitBetween": [
+        "Deven",
+        "Rahul"
+      ],
+      "splits": {
+        "Deven": 0,
+        "Rahul": 586.91
+      },
+      "splitType": "percentage",
+      "percentages": {
+        "Deven": 0,
+        "Rahul": 100
+      },
+      "date": "2026-12-01T18:07:14.889Z"
+    },
+    {
       "id": 1796147191849,
       "description": "Udhar",
       "amount": 115,
