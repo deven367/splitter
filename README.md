@@ -1,84 +1,49 @@
-# Splitter - Expense Sharing Made Simple
+# Splitter
 
-A modern React-based expense splitting application that helps groups track and settle shared expenses.
+A client-only React 18 + Vite expense-sharing app for tracking group expenses, balances, and simplified settlements—works offline in `localStorage` or synced to a private GitHub repository.
 
 ## Features
 
-- 👥 **Member Management**: Add and remove group members
-- 📁 **Multiple Groups**: Create separate expense groups for different trips, events, or roommates
-- ➕ **Flexible Expense Splitting**: Support for equal, percentage-based, and custom splits
-- ⚖️ **Balance Tracking**: Real-time balance calculations for all members
-- 💸 **Smart Settlements**: Minimizes transactions needed to settle up
-- 💾 **GitHub Sync**: Optional GitHub integration for cloud backup and sync across devices
-- 📊 **Excel Export**: Export all data to Excel spreadsheets
-- 💳 **Payment Recording**: Track payments between members
-
-## Tech Stack
-
-- **React 18**: Modern React with hooks
-- **Vite**: Fast build tool and dev server
-- **XLSX**: Excel file generation
-- **GitHub API**: Optional cloud storage and sync
+- **Members & Groups**: Manage separate expense groups (trips, roommates, events) with collision-safe naming
+- **Flexible Splits**: Equal, percentage, and custom splits with deterministic cent rounding
+- **Expense Tracking**: Date picker, search/filter, expandable split breakdowns, and editing
+- **Balances & Smart Settlements**: Real-time balances, minimized settlement suggestions, and payment recording (excluded from spending totals)
+- **Private GitHub Sync**: Optional browser-to-GitHub sync backed by your own private data repository, with offline `localStorage` fallback
+- **Excel Export**: Export expenses, separate payments, and summaries to `.xlsx`
 
 ## Getting Started
 
-### Installation
+Requires Node 20.
 
 ```bash
-npm install
+npm ci                 # install dependencies
+npm run dev            # start Vite dev server (http://localhost:5173)
+npm test -- --run      # run Vitest unit tests
+npm run build          # production build (dist/)
+npm run preview        # preview production build locally
 ```
 
-### Development
+## GitHub Sync Setup (Private Data Repo)
 
-```bash
-npm run dev
-```
+Keep this application repository public for free GitHub Pages hosting while storing synchronized transaction data (`groups.json`, `data.json`, `data_*.json`) in a **separate private GitHub repository** (e.g., `username/splitter-data`). Separating data keeps transactions private and prevents expense edits from triggering Pages deployments.
 
-Visit `http://localhost:5173` to see the app.
+1. Create a **private** GitHub repository (e.g., `username/splitter-data`) initialized with a `main` branch.
+2. Create a **fine-grained personal access token** scoped **only** to that private data repository with **Contents: Read and write** permission (no other permissions required).
+3. Open Splitter, click **⚙️ Settings**, and enter:
+   - **GitHub Token**: your fine-grained PAT
+   - **Data Repository**: `username/splitter-data`
+   - **Branch**: `main`
+4. Click **Save & Connect**.
 
-### Build
-
-```bash
-npm run build
-```
-
-### Preview Production Build
-
-```bash
-npm run preview
-```
-
-## How to Use
-
-1. **Add Members**: Start by adding group members
-2. **Add Expenses**: Record who paid and how the expense should be split
-3. **View Balances**: See who owes whom
-4. **Settle Up**: Record payments to balance accounts
-5. **Sync (Optional)**: Connect to GitHub to sync across devices
-
-### Split Types
-
-- **Equal**: Divides expense equally among selected members
-- **Percentage**: Split by custom percentages
-- **Custom**: Specify exact amounts for each member
-
-### GitHub Sync Setup
-
-Store synchronized expense data in a **separate private GitHub repository** (for example, `username/splitter-data`) rather than the public application repository. That keeps transactions private while allowing GitHub Pages to host the app publicly on GitHub Free, and prevents expense edits from triggering Pages rebuilds.
-
-1. Create a private GitHub repository (e.g., `username/splitter-data`) initialized with a `main` branch.
-2. Create a **fine-grained personal access token** scoped **only** to that private data repository with **Contents: Read and write** permission (no other repository permissions needed).
-3. Click the settings (⚙️) button in Splitter.
-4. Enter your fine-grained token, your private data repository (`username/splitter-data`), and branch (`main`).
-5. Click **Save & Connect**.
-
-> **Sharing with group members:** Either add collaborators to the private data repository so each person can use their own scoped token, or share a fine-grained token restricted exclusively to that data repository.
+> **Offline mode:** Skip Settings to store data purely in your browser's `localStorage`.
+>
+> **Sharing a group:** Add group members as collaborators on the private data repository so each person can use their own scoped token, or share a fine-grained token restricted exclusively to that data repository.
 
 ## Project Structure
 
-```
+```text
 src/
-├── components/          # React components
+├── components/
 │   ├── Header.jsx
 │   ├── MembersList.jsx
 │   ├── ExpenseForm.jsx
@@ -90,29 +55,23 @@ src/
 │   ├── PaymentModal.jsx
 │   ├── EditExpenseModal.jsx
 │   └── SyncIndicator.jsx
-├── hooks/               # Custom React hooks
+├── hooks/
 │   ├── useGitHubSync.js
 │   └── useAppState.js
-├── utils/               # Utility functions
+├── utils/
+│   ├── calculations.js
+│   ├── calculations.test.js
+│   ├── expenseDisplay.js
+│   ├── expenseDisplay.test.js
 │   ├── helpers.js
-│   └── calculations.js
-├── styles/              # CSS styles
+│   └── helpers.test.js
+├── styles/
 │   └── App.css
-├── App.jsx              # Main app component
-└── main.jsx             # Entry point
+├── App.jsx
+└── main.jsx
 ```
 
-## Migration from Vanilla JS
-
-This project was migrated from vanilla JavaScript to React. The original vanilla JS version is preserved in the `legacy/` folder.
-
-### Key Changes
-
-- Converted imperative DOM manipulation to declarative React components
-- Replaced global state with React hooks (`useState`, `useEffect`)
-- Created custom hooks for GitHub sync and app state management
-- Maintained all original functionality and features
-- Improved code organization and maintainability
+The original pre-React vanilla JS implementation is preserved for reference under `legacy/`.
 
 ## License
 

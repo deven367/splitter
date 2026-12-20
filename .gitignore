@@ -1,12 +1,6 @@
 # Environment files
 .env
-
-# Python
-*.pyc
-__pycache__/
-*.db
-server.py
-requirements.txt
+.env.*
 
 # OS
 .DS_Store
@@ -15,7 +9,7 @@ requirements.txt
 .vscode/
 .idea/
 
-# Node
+# Node / Build
 node_modules/
 dist/
 
@@ -23,4 +17,3 @@ dist/
 groups.json
 data.json
 data_*.json
-
