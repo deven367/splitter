@@ -19,3 +19,8 @@ requirements.txt
 node_modules/
 dist/
 
+# Synchronized group data (stored in a separate private data repo)
+groups.json
+data.json
+data_*.json
+

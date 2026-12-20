@@ -32,7 +32,7 @@ Current testing caveat: the repository has no `*.test.*` or `*.spec.*` files, so
 - `src/utils/calculations.js`: balances, settlements, percentage splits, and split classification.
 - `src/utils/helpers.js`: group-name/file mapping, reserved filenames, encoding, and display sanitization.
 - `src/styles/App.css`: one global stylesheet, including modal, component, and responsive rules.
-- `data.json`, `data_*.json`, `groups.json`: real synchronized application data, not test fixtures. Do not edit them during unrelated code work.
+- `data.json`, `data_*.json`, `groups.json`: gitignored; synchronized application data lives in a separate private data repository (never commit real user data to this public repository).
 - `legacy/`: preserved pre-React implementation. It is reference-only unless a task explicitly targets it; do not duplicate fixes there by default.
 - `xlsx.min.js`: vendored legacy artifact. The React app imports the `xlsx` npm package instead; do not edit the vendored file.
 - `.github/workflows/deploy.yml`: installs with `npm ci`, builds on Node 20, and deploys `dist/` to `gh-pages`.

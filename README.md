@@ -64,10 +64,15 @@ npm run preview
 
 ### GitHub Sync Setup
 
-1. Create a GitHub personal access token with `repo` permissions
-2. Click the settings (⚙️) button
-3. Enter your token and repository (format: `username/repo-name`)
-4. Save and connect
+Store synchronized expense data in a **separate private GitHub repository** (for example, `username/splitter-data`) rather than the public application repository. That keeps transactions private while allowing GitHub Pages to host the app publicly on GitHub Free, and prevents expense edits from triggering Pages rebuilds.
+
+1. Create a private GitHub repository (e.g., `username/splitter-data`) initialized with a `main` branch.
+2. Create a **fine-grained personal access token** scoped **only** to that private data repository with **Contents: Read and write** permission (no other repository permissions needed).
+3. Click the settings (⚙️) button in Splitter.
+4. Enter your fine-grained token, your private data repository (`username/splitter-data`), and branch (`main`).
+5. Click **Save & Connect**.
+
+> **Sharing with group members:** Either add collaborators to the private data repository so each person can use their own scoped token, or share a fine-grained token restricted exclusively to that data repository.
 
 ## Project Structure
 

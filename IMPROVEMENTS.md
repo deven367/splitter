@@ -280,7 +280,9 @@ Remove the redundant old-group load. Ignore or abort results for groups that are
 
 **Primary files:** domain calculations, forms, persistence loaders, export logic, versioned migration code.
 
-### [ ] IMP-016: Decouple synchronized user data from Pages deployment
+### [x] IMP-016: Decouple synchronized user data from Pages deployment
+
+**Status:** Fixed — moved synchronized group data (`groups.json`, `data*.json`) to a dedicated private GitHub repository (`splitter-data`), scrubbed legacy data files and data-only commits from `splitter` history, added them to `.gitignore`, and updated `SettingsModal.jsx`, `README.md`, and `AGENTS.md` with fine-grained PAT setup instructions. Verified with `npm test -- --run` and `npm run build`.
 
 **Problem:** When GitHub sync writes `data*.json` to `main`, each expense mutation can trigger the GitHub Pages build and deployment workflow, creating noisy history and unnecessary deployments.
 

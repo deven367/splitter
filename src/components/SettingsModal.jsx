@@ -39,23 +39,25 @@ function SettingsModal({ githubConfig, onConnect, onClose }) {
     <div className="modal" onClick={handleModalClick}>
       <div className="modal-content">
         <h2>⚙️ GitHub Settings</h2>
-        <p className="modal-info">Connect to GitHub to sync your expenses across devices.</p>
+        <p className="modal-info">
+          Connect to a private GitHub repository (recommended) to sync expenses across devices without exposing transactions in a public app repo.
+        </p>
         <div className="form-row">
-          <label>GitHub Token</label>
+          <label>GitHub Token (fine-grained PAT with Contents: Read &amp; write)</label>
           <input
             type="password"
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            placeholder="ghp_xxxxxxxxxxxx"
+            placeholder="github_pat_xxxxxxxxxxxx"
           />
         </div>
         <div className="form-row">
-          <label>Repository (owner/repo)</label>
+          <label>Data Repository (owner/repo)</label>
           <input
             type="text"
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
-            placeholder="username/splitter"
+            placeholder="username/splitter-data"
           />
         </div>
         <div className="form-row">
