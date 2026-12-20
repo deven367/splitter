@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useGitHubSync } from './hooks/useGitHubSync';
+import { useEffect, useState } from 'react';
+import { useGitHubSync, connectionKeyFor } from './hooks/useGitHubSync';
 import { useAppState } from './hooks/useAppState';
 import Header from './components/Header';
 import SettingsModal from './components/SettingsModal';
@@ -12,17 +12,41 @@ import ExpensesList from './components/ExpensesList';
 import BalancesTab from './components/BalancesTab';
 import SettlementsTab from './components/SettlementsTab';
 import SyncIndicator from './components/SyncIndicator';
-import * as XLSX from 'xlsx';
 import { calculateBalances, calculateSettlements, calculateTotalSpending } from './utils/calculations';
 import { DEFAULT_GROUP_DISPLAY_NAME, sanitizeForDisplay } from './utils/helpers';
 
-function App() {
-  const [currentGroup, setCurrentGroup] = useState(
-    () => localStorage.getItem('splitter_current_group') || 'default'
-  );
+const CURRENT_GROUP_KEY = 'splitter_current_group';
 
-  const githubSync = useGitHubSync(currentGroup);
+function readCurrentGroup() {
+  try {
+    return localStorage.getItem(CURRENT_GROUP_KEY) || 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+function displayGroupName(group) {
+  return group === 'default' ? DEFAULT_GROUP_DISPLAY_NAME : sanitizeForDisplay(group);
+}
+
+function countLabel(snapshot) {
+  if (!snapshot) return 'unavailable';
+  const m = snapshot.members?.length || 0;
+  const e = snapshot.expenses?.length || 0;
+  return `${m} member${m === 1 ? '' : 's'}, ${e} record${e === 1 ? '' : 's'}`;
+}
+
+function balanceStatus(balance) {
+  if (Math.abs(balance) < 0.01) return 'Settled';
+  return balance > 0 ? 'Owed' : 'Owes';
+}
+
+function App() {
+  const [currentGroup, setCurrentGroup] = useState(readCurrentGroup);
+
+  const githubSync = useGitHubSync();
   const appState = useAppState(currentGroup, githubSync);
+  const isGroupLoading = appState.isGroupLoading;
 
   const [showSettings, setShowSettings] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
@@ -31,35 +55,99 @@ function App() {
   const [showEditExpense, setShowEditExpense] = useState(false);
   const [editingExpense, setEditingExpense] = useState(null);
   const [activeTab, setActiveTab] = useState('balances');
+  const [resolvingGroup, setResolvingGroup] = useState(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const selectGroup = (groupName) => {
+    setCurrentGroup(groupName);
+    try {
+      localStorage.setItem(CURRENT_GROUP_KEY, groupName);
+    } catch {
+      // Non-critical preference.
+    }
+  };
 
   // Switch group (useAppState effect is the single, race-safe loader)
   const switchGroup = (groupName) => {
     if (groupName === currentGroup) return;
-
-    setCurrentGroup(groupName);
-    localStorage.setItem('splitter_current_group', groupName);
+    selectGroup(groupName);
   };
 
-  // Connect with exact submitted GitHub configuration
-  const connectGitHub = async (config) => {
-    githubSync.saveGitHubConfig(config);
-    const loadedGroups = await githubSync.loadGroups(config, { strict: true });
-    const targetGroup = Array.isArray(loadedGroups) && loadedGroups.includes(currentGroup)
-      ? currentGroup
-      : 'default';
+  // A group deleted elsewhere must never be re-initialized: fall back first.
+  useEffect(() => {
+    if (githubSync.groupsReady && !githubSync.groups.includes(currentGroup)) {
+      selectGroup('default');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [githubSync.groupsReady, githubSync.groups, currentGroup]);
 
-    if (targetGroup !== currentGroup) {
-      setCurrentGroup(targetGroup);
-      localStorage.setItem('splitter_current_group', targetGroup);
+  // Connect: validate first, keep the previous config if anything structural fails.
+  const connectGitHub = async (config, { allowPublic = false } = {}) => {
+    const meta = await githubSync.validateConnection(config);
+    if (!meta.isPrivate && !allowPublic) {
+      const error = new Error(
+        `${meta.fullName} is a PUBLIC repository. Anyone could read your groups and transactions.`
+      );
+      error.code = 'PUBLIC_REPO';
+      throw error;
     }
 
-    await appState.loadData({ group: targetGroup, configOverride: config, strict: true });
+    const sameDestination = connectionKeyFor(config) === githubSync.connectionKey;
+    if (
+      !sameDestination &&
+      githubSync.isConnected &&
+      githubSync.hasUnsyncedChanges() &&
+      !confirm('You have changes that have not been uploaded to the current repository. Switching repositories will leave them behind. Continue?')
+    ) {
+      const error = new Error('Connection cancelled');
+      error.code = 'CANCELLED';
+      throw error;
+    }
+
+    const previous = githubSync.githubConfig;
+    githubSync.saveGitHubConfig({ token: config.token, repo: meta.repo, branch: meta.branch });
+
+    let loadedGroups;
+    try {
+      loadedGroups = await githubSync.loadGroups({ strict: true });
+    } catch (error) {
+      if (!sameDestination) githubSync.saveGitHubConfig(previous);
+      throw error;
+    }
+
+    const targetGroup = loadedGroups.includes(currentGroup) ? currentGroup : 'default';
+    if (targetGroup !== currentGroup) selectGroup(targetGroup);
+
+    try {
+      await appState.loadData({ group: targetGroup, strict: true });
+    } catch (error) {
+      throw new Error(`Connected, but loading "${displayGroupName(targetGroup)}" failed: ${error.message}`);
+    }
   };
 
-  // Export to Excel
-  const exportToExcel = () => {
+  const disconnectGitHub = () => {
+    if (
+      githubSync.hasUnsyncedChanges() &&
+      !confirm('Some changes have not been uploaded to GitHub yet. They stay on this device, but disconnecting stops them from syncing. Disconnect anyway?')
+    ) {
+      return false;
+    }
+    githubSync.disconnect();
+    return true;
+  };
+
+  // Export to Excel (xlsx is loaded on demand to keep the initial bundle small)
+  const exportToExcel = async () => {
     if (appState.expenses.length === 0) {
       alert('No expenses to export');
+      return;
+    }
+
+    let XLSX;
+    try {
+      XLSX = await import('xlsx');
+    } catch (error) {
+      alert('❌ Could not load the Excel exporter: ' + error.message);
       return;
     }
 
@@ -91,8 +179,8 @@ function App() {
     const balances = calculateBalances(appState.members, appState.expenses);
     const balancesData = Object.entries(balances).map(([member, balance]) => ({
       'Member': member,
-      'Balance': balance,
-      'Status': balance >= 0 ? 'Owed' : 'Owes'
+      'Balance': Math.abs(balance) < 0.01 ? 0 : balance,
+      'Status': balanceStatus(balance)
     }));
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(balancesData), 'Balances');
 
@@ -115,50 +203,115 @@ function App() {
     XLSX.writeFile(workbook, `splitter_export_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
-  // Sync from GitHub
+  // Manual Sync: refresh groups, flush pending edits (awaiting in-flight writes), then pull.
   const syncFromGitHub = async () => {
-    if (!githubSync.githubConfig.token || !githubSync.githubConfig.repo) {
+    if (!githubSync.isConnected) {
       setShowSettings(true);
       return;
     }
+    if (isSyncing) return;
 
+    setIsSyncing(true);
     try {
+      const loadedGroups = await githubSync.loadGroups({ strict: true });
+      if (!loadedGroups.includes(currentGroup)) {
+        selectGroup('default');
+        alert(`ℹ️ "${displayGroupName(currentGroup)}" was deleted on another device. Switched to ${DEFAULT_GROUP_DISPLAY_NAME}.`);
+        return;
+      }
+
       const result = await appState.loadData({ group: currentGroup, strict: true });
-      if (result.source === 'github') {
+      if (result.stale) {
+        alert('ℹ️ The active group changed during sync. Press Sync again to refresh it.');
+      } else if (result.source === 'github') {
         alert('✅ Synced from GitHub!');
+      } else if (result.source === 'pending') {
+        alert('⏳ Local changes are still waiting to be uploaded. Check the sync status and try again.');
       } else {
         alert('ℹ️ Loaded from local storage.');
       }
     } catch (error) {
       alert('❌ Sync failed: ' + error.message);
+    } finally {
+      setIsSyncing(false);
     }
   };
 
-  // Handle clear all data
+  const retryGroupSync = async (group) => {
+    try {
+      await githubSync.flushPendingSync(group);
+    } catch (error) {
+      alert('❌ Sync failed: ' + error.message);
+    }
+  };
+
+  const handleResolveConflict = async (group, choice) => {
+    if (
+      choice === 'remote' &&
+      !confirm(`Discard your local changes to "${displayGroupName(group)}" and use the GitHub copy?`)
+    ) {
+      return;
+    }
+    if (
+      choice === 'local' &&
+      !confirm(`Overwrite the GitHub copy of "${displayGroupName(group)}" with your local version?`)
+    ) {
+      return;
+    }
+    setResolvingGroup(group);
+    try {
+      await appState.resolveConflict(group, choice);
+    } catch (error) {
+      alert('❌ Could not resolve conflict: ' + error.message);
+    } finally {
+      setResolvingGroup(null);
+    }
+  };
+
+  // Group lifecycle (serialized inside the sync engine)
+  const handleCreateGroup = (name) => githubSync.createGroup(name);
+
+  const handleDeleteGroup = async (name) => {
+    try {
+      await githubSync.deleteGroup(name);
+    } finally {
+      // If groups.json no longer lists it (even on partial failure), leave it.
+      if (currentGroup === name && !githubSync.engine.getSnapshot().groups.includes(name)) {
+        selectGroup('default');
+      }
+    }
+  };
+
+  // Apply one complete next snapshot (no-op while the group is loading)
+  const commit = (newMembers, newExpenses, message) => {
+    if (isGroupLoading) return;
+    // Storage failures surface through githubSync.storageError (banner).
+    appState.commit(newMembers, newExpenses, message);
+  };
+
   const handleClearAllData = () => {
-    const displayName = currentGroup === 'default'
-      ? DEFAULT_GROUP_DISPLAY_NAME
-      : sanitizeForDisplay(currentGroup);
-
-    if (!confirm(`Clear all data for "${displayName}"? This cannot be undone.`)) return;
-
+    if (isGroupLoading) return;
+    if (!confirm(`Clear all data for "${displayGroupName(currentGroup)}"? This cannot be undone.`)) return;
     appState.clearAllData();
   };
 
   // Open payment modal (suggestedAmount = full balance when recording partial)
   const openPaymentModal = (from = '', to = '', amount = '', suggestedAmount = '') => {
+    if (isGroupLoading) return;
     setPaymentModalData({ from, to, amount, suggestedAmount: suggestedAmount || amount });
     setShowPaymentModal(true);
   };
 
-  // Open edit expense modal
   const openEditExpense = (expenseId) => {
+    if (isGroupLoading) return;
     const expense = appState.expenses.find(e => e.id === expenseId);
     if (expense) {
       setEditingExpense(expense);
       setShowEditExpense(true);
     }
   };
+
+  const storageProblem = githubSync.storageError;
 
   return (
     <div className="container">
@@ -169,12 +322,114 @@ function App() {
         onShowGroupModal={() => setShowGroupModal(true)}
         onShowPaymentModal={() => openPaymentModal()}
         onShowSettings={() => setShowSettings(true)}
+        isLoading={isGroupLoading && !appState.loadError}
+        actionsDisabled={isGroupLoading}
+        groupSelectDisabled={githubSync.groupOpBusy}
       />
+
+      {githubSync.conflicts.map(conflict => (
+        <div key={`conflict-${conflict.group}`} className="banner banner-conflict" role="alert">
+          <div className="banner-text">
+            <strong>⚠️ Sync conflict in “{displayGroupName(conflict.group)}”.</strong>{' '}
+            It changed on GitHub since your last sync. Automatic sync is paused until you choose.
+            <span className="banner-detail">
+              This device: {countLabel(conflict.local)} · GitHub: {conflict.remoteExists ? countLabel(conflict.remote) : 'file missing'}
+              {conflict.error ? ` (${conflict.error})` : ''}
+            </span>
+          </div>
+          <div className="banner-actions">
+            <button
+              className="btn btn-small btn-primary"
+              disabled={resolvingGroup === conflict.group}
+              onClick={() => handleResolveConflict(conflict.group, 'local')}
+            >
+              Keep Local
+            </button>
+            <button
+              className="btn btn-small btn-secondary"
+              disabled={resolvingGroup === conflict.group || !conflict.remoteUsable}
+              onClick={() => handleResolveConflict(conflict.group, 'remote')}
+            >
+              Use Remote
+            </button>
+            <button
+              className="btn btn-small btn-success"
+              disabled={resolvingGroup === conflict.group || !conflict.remoteUsable}
+              onClick={() => handleResolveConflict(conflict.group, 'merge')}
+            >
+              Merge
+            </button>
+          </div>
+        </div>
+      ))}
+
+      {githubSync.syncErrors.map(err => (
+        <div key={`sync-error-${err.group}`} className="banner banner-error" role="alert">
+          <div className="banner-text">
+            <strong>❌ Sync problem in “{displayGroupName(err.group)}”:</strong> {err.message}
+            <span className="banner-detail">Your changes are saved on this device and have not been lost.</span>
+          </div>
+          {!err.retrying && (
+            <div className="banner-actions">
+              <button className="btn btn-small btn-primary" onClick={() => retryGroupSync(err.group)}>
+                Retry
+              </button>
+            </div>
+          )}
+        </div>
+      ))}
+
+      {storageProblem && (
+        <div className="banner banner-error" role="alert">
+          <div className="banner-text">
+            <strong>❌ Storage problem:</strong> {storageProblem}
+            <span className="banner-detail">Free up browser storage or export your data to avoid losing changes on reload.</span>
+          </div>
+        </div>
+      )}
+
+      {githubSync.groupsError && (
+        <div className="banner banner-error" role="alert">
+          <div className="banner-text">
+            <strong>⚠️</strong> {githubSync.groupsError}
+          </div>
+          <div className="banner-actions">
+            <button className="btn btn-small btn-primary" onClick={() => githubSync.loadGroups()}>
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
+      {appState.loadError && (
+        <div className="banner banner-error" role="alert">
+          <div className="banner-text">
+            <strong>⚠️</strong> {appState.loadError}
+          </div>
+          <div className="banner-actions">
+            <button
+              className="btn btn-small btn-primary"
+              onClick={() => appState.loadData({ group: currentGroup }).catch(() => {})}
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isGroupLoading && !appState.loadError && (
+        <div className="loading-indicator" role="status" aria-live="polite">
+          <span className="loading-spinner" aria-hidden="true" />
+          Loading {displayGroupName(currentGroup)}…
+        </div>
+      )}
 
       {showSettings && (
         <SettingsModal
           githubConfig={githubSync.githubConfig}
+          isConnected={githubSync.isConnected}
           onConnect={connectGitHub}
+          onDisconnect={disconnectGitHub}
           onClose={() => setShowSettings(false)}
         />
       )}
@@ -183,11 +438,11 @@ function App() {
         <GroupModal
           groups={githubSync.groups}
           currentGroup={currentGroup}
+          busy={githubSync.groupOpBusy}
           onClose={() => setShowGroupModal(false)}
-          onGroupsChange={(newGroups) => githubSync.setGroups(newGroups)}
-          saveGroupsToGitHub={githubSync.saveGroupsToGitHub}
+          onCreateGroup={handleCreateGroup}
+          onDeleteGroup={handleDeleteGroup}
           switchGroup={switchGroup}
-          deleteGroupDataFile={githubSync.deleteGroupDataFile}
         />
       )}
 
@@ -197,11 +452,9 @@ function App() {
           paymentData={paymentModalData}
           onClose={() => setShowPaymentModal(false)}
           onRecordPayment={(expense) => {
-            const newExpenses = [expense, ...appState.expenses];
-            appState.setExpenses(newExpenses);
-            githubSync.queueSync(
+            commit(
               appState.members,
-              newExpenses,
+              [expense, ...appState.expenses],
               `Payment: ${expense.paidBy} paid ${expense.splitBetween[0]} $${expense.amount.toFixed(2)}`
             );
           }}
@@ -220,8 +473,7 @@ function App() {
             const newExpenses = appState.expenses.map(e =>
               e.id === updatedExpense.id ? updatedExpense : e
             );
-            appState.setExpenses(newExpenses);
-            githubSync.queueSync(
+            commit(
               appState.members,
               newExpenses,
               `Edit expense: ${editingExpense.description} → ${updatedExpense.description} ($${updatedExpense.amount.toFixed(2)})`
@@ -231,15 +483,15 @@ function App() {
       )}
 
       <div className="main-grid">
-        <div className="left-column">
+        <div className={`left-column${isGroupLoading ? ' is-busy' : ''}`} aria-busy={isGroupLoading}>
           <MembersList
             members={appState.members}
+            disabled={isGroupLoading}
             onAddMember={(name) => {
-              const newMembers = [...appState.members, name];
-              appState.setMembers(newMembers);
-              githubSync.queueSync(newMembers, appState.expenses, `Add member: ${name}`);
+              commit([...appState.members, name], appState.expenses, `Add member: ${name}`);
             }}
             onRemoveMember={(name) => {
+              if (isGroupLoading) return;
               const hasExpenses = appState.expenses.some(
                 e => e.paidBy === name || e.splitBetween.includes(name)
               );
@@ -254,37 +506,32 @@ function App() {
                 );
               }
 
-              const newMembers = appState.members.filter(m => m !== name);
-              appState.setMembers(newMembers);
-              if (newExpenses !== appState.expenses) {
-                appState.setExpenses(newExpenses);
-              }
-              githubSync.queueSync(newMembers, newExpenses, `Remove member: ${name}`);
+              commit(appState.members.filter(m => m !== name), newExpenses, `Remove member: ${name}`);
             }}
           />
 
           <ExpenseForm
             members={appState.members}
+            disabled={isGroupLoading}
+            groupKey={currentGroup}
             onAddExpense={(expense) => {
-              const newExpenses = [expense, ...appState.expenses];
-              appState.setExpenses(newExpenses);
-              githubSync.queueSync(
+              commit(
                 appState.members,
-                newExpenses,
+                [expense, ...appState.expenses],
                 `Add expense: ${expense.description} ($${expense.amount.toFixed(2)}) paid by ${expense.paidBy}`
               );
             }}
           />
 
-          <section className="card card-compact">
+          <section className="card card-compact export-card">
             <div className="export-buttons">
               <button onClick={exportToExcel} className="btn btn-success btn-small">
                 📊 Export Excel
               </button>
-              <button onClick={syncFromGitHub} className="btn btn-primary btn-small">
-                🔄 Sync
+              <button onClick={syncFromGitHub} className="btn btn-primary btn-small" disabled={isSyncing}>
+                {isSyncing ? '⏳ Syncing…' : '🔄 Sync'}
               </button>
-              <button onClick={handleClearAllData} className="btn btn-danger btn-small">
+              <button onClick={handleClearAllData} className="btn btn-danger btn-small" disabled={isGroupLoading}>
                 🗑️ Clear
               </button>
             </div>
@@ -324,14 +571,13 @@ function App() {
             expenses={appState.expenses}
             members={appState.members}
             onDeleteExpense={(id) => {
+              if (isGroupLoading) return;
               if (!confirm('Delete this expense?')) return;
 
               const expense = appState.expenses.find(e => e.id === id);
-              const newExpenses = appState.expenses.filter(e => e.id !== id);
-              appState.setExpenses(newExpenses);
-              githubSync.queueSync(
+              commit(
                 appState.members,
-                newExpenses,
+                appState.expenses.filter(e => e.id !== id),
                 `Delete expense: ${expense?.description || 'Unknown'}`
               );
             }}
