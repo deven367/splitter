@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { fromCents, validateExpenseAmount } from '../utils/calculations';
+import { toDateInputValue } from '../utils/expenseDisplay';
 
 function PaymentModal({ members, paymentData, onClose, onRecordPayment }) {
   const [from, setFrom] = useState(paymentData.from);
@@ -21,11 +23,13 @@ function PaymentModal({ members, paymentData, onClose, onRecordPayment }) {
       alert('Payer and payee cannot be the same person');
       return;
     }
-    const amountNum = parseFloat(amount);
-    if (!amountNum || amountNum <= 0) {
-      alert('Please enter a valid amount');
+    const { amountCents, error } = validateExpenseAmount(amount);
+    if (error) {
+      alert(error);
       return;
     }
+
+    const amountNum = fromCents(amountCents);
 
     const expense = {
       id: Date.now(),
@@ -34,7 +38,7 @@ function PaymentModal({ members, paymentData, onClose, onRecordPayment }) {
       paidBy: from,
       splitBetween: [to],
       splits: { [to]: amountNum },
-      date: new Date().toISOString(),
+      date: toDateInputValue(),
       type: 'payment'
     };
 
@@ -42,14 +46,27 @@ function PaymentModal({ members, paymentData, onClose, onRecordPayment }) {
     onClose();
   };
 
-  const handleModalClick = (e) => {
-    if (e.target.classList.contains('modal')) {
-      onClose();
-    }
+  const backdropMouseDown = useRef(false);
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const handleModalClick = (event) => {
+    const close = backdropMouseDown.current && event.target === event.currentTarget;
+    backdropMouseDown.current = false;
+    if (close) onClose();
   };
 
   return (
-    <div className="modal" onClick={handleModalClick}>
+    <div
+      className="modal"
+      onMouseDown={(event) => { backdropMouseDown.current = event.target === event.currentTarget; }}
+      onClick={handleModalClick}
+    >
       <div className="modal-content">
         <h2>💸 Record Payment</h2>
         <div className="expense-form">
@@ -91,7 +108,7 @@ function PaymentModal({ members, paymentData, onClose, onRecordPayment }) {
               onChange={(e) => setAmount(e.target.value)}
               placeholder={suggestedAmount ? `Enter full or partial amount` : '0.00'}
               step="0.01"
-              min="0"
+              min="0.01"
             />
           </div>
           <div className="modal-buttons">

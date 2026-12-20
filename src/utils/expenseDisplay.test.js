@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import {
   filterExpenses,
+  formatDateForExport,
   formatExpenseDateBadge,
   fromDateInputValue,
   getExpenseSplitSummary,
@@ -127,6 +129,21 @@ describe('getExpenseSplitSummary', () => {
     ]);
   });
 
+  it('displays a near-equal legacy split as custom with its original shares', () => {
+    const expense = { amount: 1, paidBy: 'A', splitBetween: ['A', 'B'], splits: { A: 0.49, B: 0.51 } };
+    const summary = getExpenseSplitSummary(expense);
+    expect(summary.kind).toBe('custom');
+    expect(summary.breakdown.map(entry => entry.amount)).toEqual([0.49, 0.51]);
+  });
+
+  it('shows the actual range of cent shares on an equal split with a remainder', () => {
+    const expense = {
+      amount: 0.03, paidBy: 'A', splitBetween: ['A', 'B', 'C', 'D', 'E', 'F'],
+      splits: { A: 0.01, B: 0.01, C: 0.01, D: 0, E: 0, F: 0 }
+    };
+    expect(getExpenseSplitSummary(expense).badgeText).toBe('6 ways · $0.00–$0.01');
+  });
+
   it('formats a single non-payer recipient as paid for', () => {
     const expense = {
       id: 3,
@@ -185,21 +202,65 @@ describe('getExpenseSplitSummary', () => {
   });
 });
 
-describe('date input conversion helpers', () => {
-  it('converts dates to local YYYY-MM-DD, preserves current timestamp for today, and anchors other dates at local noon', () => {
+describe('calendar date helpers', () => {
+  it('uses the local day for legacy ISO dates and persists the selected calendar date on edit', () => {
     const now = new Date(2026, 10, 29, 15, 30, 0);
+    const original = new Date(2026, 10, 8, 9, 15, 0);
     expect(toDateInputValue(now)).toBe('2026-11-29');
+    expect(toDateInputValue(original.toISOString())).toBe('2026-11-08');
+    expect(formatDateForExport(original.toISOString())).toBe(original.toLocaleDateString());
+    expect(fromDateInputValue('2026-11-29', null, now)).toBe('2026-11-29');
+    expect(fromDateInputValue('2026-11-08', original.toISOString(), now)).toBe('2026-11-08');
+    expect(fromDateInputValue('', original.toISOString(), now)).toBe('2026-11-08');
+    expect(fromDateInputValue('', null, now)).toBe('2026-11-29');
+  });
 
-    // New expense dated today retains exact current timestamp
-    expect(fromDateInputValue('2026-11-29', null, now)).toBe(now.toISOString());
+  it('rejects impossible days and accepts a leap day', () => {
+    for (const invalid of ['2026-02-29', '2026-02-30', '2026-13-01', 'not-a-date']) {
+      expect(toDateInputValue(invalid)).toBe('');
+      expect(formatDateForExport(invalid)).toBe('');
+      expect(formatExpenseDateBadge(invalid).day).toBe('--');
+    }
+    expect(toDateInputValue('2028-02-29')).toBe('2028-02-29');
+  });
 
-    // Past date anchors at local noon and preserves calendar day
-    const pastIso = fromDateInputValue('2026-11-08', null, now);
-    expect(toDateInputValue(pastIso)).toBe('2026-11-08');
+  it.each([
+    ['America/Los_Angeles', '2026-01-01'],
+    ['America/Indiana/Indianapolis', '2026-01-01'],
+    ['Pacific/Kiritimati', '2026-01-02'],
+    ['Pacific/Apia', '2026-01-02']
+  ])('preserves chosen dates across DST and year boundaries in %s', (timeZone, legacyDay) => {
+    const moduleUrl = new URL('./expenseDisplay.js', import.meta.url).href;
+    const script = `
+      import assert from 'node:assert/strict';
+      import { toDateInputValue, fromDateInputValue, formatExpenseDateBadge, formatDateForExport }
+        from ${JSON.stringify(moduleUrl)};
 
-    // Unchanged local date on edit preserves original ISO timestamp
-    const originalIso = new Date(2026, 10, 8, 9, 15, 0).toISOString();
-    expect(fromDateInputValue('2026-11-08', originalIso, now)).toBe(originalIso);
+      const dates = [
+        ['2026-12-31', 'Dec', '31', "'26"],
+        ['2027-01-01', 'Jan', '1', null],
+        ['2026-03-08', 'Mar', '8', "'26"],
+        ['2026-11-01', 'Nov', '1', "'26"],
+        ['2011-12-30', 'Dec', '30', "'11"]
+      ];
+      const now = new Date(2027, 0, 2, 12);
+      for (const [value, month, day, year] of dates) {
+        const [yyyy, mm, dd] = value.split('-').map(Number);
+        const expectedLabel = new Date(Date.UTC(yyyy, mm - 1, dd))
+          .toLocaleDateString(undefined, { timeZone: 'UTC' });
+        assert.equal(toDateInputValue(value), value);
+        assert.equal(fromDateInputValue(value, null, now), value);
+        assert.equal(formatDateForExport(value), expectedLabel);
+        assert.deepEqual(formatExpenseDateBadge(value, now), { month, day, year, fullDate: expectedLabel });
+      }
+
+      const legacy = '2026-01-01T17:00:00.000Z';
+      assert.equal(toDateInputValue(legacy), ${JSON.stringify(legacyDay)});
+      assert.equal(formatDateForExport(legacy), new Date(legacy).toLocaleDateString());
+    `;
+    execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      env: { ...process.env, TZ: timeZone }, stdio: 'pipe'
+    });
   });
 });
 
