@@ -1,10 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_GROUP_DISPLAY_NAME, INVALID_GROUP_NAME_CHARS, INVALID_GROUP_NAME_CHARS_LIST, sanitizeForDisplay, getDataFilename } from '../utils/helpers';
 
-function GroupModal({ groups, currentGroup, onClose, onGroupsChange, saveGroupsToGitHub, switchGroup, deleteGroupDataFile }) {
+function GroupModal({ groups, currentGroup, busy = false, onClose, onCreateGroup, onDeleteGroup, switchGroup }) {
   const [newGroupName, setNewGroupName] = useState('');
+  const [pendingAction, setPendingAction] = useState(null);
+  const backdropPressRef = useRef(false);
+  const isBusy = busy || pendingAction !== null;
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const handleCreateGroup = async () => {
+    if (isBusy) return;
     const name = newGroupName.trim();
 
     if (!name) {
@@ -23,28 +35,30 @@ function GroupModal({ groups, currentGroup, onClose, onGroupsChange, saveGroupsT
       return;
     }
 
-    const updatedGroups = [...groups, name];
-
+    setPendingAction(`create:${name}`);
     try {
-      await saveGroupsToGitHub(updatedGroups);
-      onGroupsChange(updatedGroups);
+      await onCreateGroup(name);
       setNewGroupName('');
-
-      if (confirm(`Group "${sanitizeForDisplay(name)}" created! Switch to it now?`)) {
-        await switchGroup(name);
-        onClose();
-      }
     } catch (error) {
       alert('Failed to create group: ' + error.message);
+      return;
+    } finally {
+      setPendingAction(null);
+    }
+
+    if (confirm(`Group "${sanitizeForDisplay(name)}" created! Switch to it now?`)) {
+      switchGroup(name);
+      onClose();
     }
   };
 
-  const handleSelectGroup = async (name) => {
-    await switchGroup(name);
+  const handleSelectGroup = (name) => {
+    switchGroup(name);
     onClose();
   };
 
   const handleDeleteGroup = async (name) => {
+    if (isBusy) return;
     if (name === 'default') {
       alert('Cannot delete the default group');
       return;
@@ -54,39 +68,32 @@ function GroupModal({ groups, currentGroup, onClose, onGroupsChange, saveGroupsT
       return;
     }
 
+    setPendingAction(`delete:${name}`);
     try {
-      await deleteGroupDataFile(name);
-
-      const updatedGroups = groups.filter(g => g !== name);
-      await saveGroupsToGitHub(updatedGroups);
-      onGroupsChange(updatedGroups);
-
-      const storageKey = `splitter_${name}`;
-      localStorage.removeItem(`${storageKey}_members`);
-      localStorage.removeItem(`${storageKey}_expenses`);
-
-      if (currentGroup === name) {
-        await switchGroup('default');
-      }
+      await onDeleteGroup(name);
     } catch (error) {
-      alert('Failed to delete group: ' + error.message);
+      alert((error.partial ? '⚠️ ' : 'Failed to delete group: ') + error.message);
+    } finally {
+      setPendingAction(null);
     }
   };
 
-  const handleKeyPress = (e) => {
+  const handleKeyDown = (e) => {
     if (e.key === 'Enter') handleCreateGroup();
   };
 
-  const handleModalClick = (e) => {
-    if (e.target.classList.contains('modal')) {
-      onClose();
-    }
+  const handleBackdropMouseDown = (e) => {
+    backdropPressRef.current = e.target === e.currentTarget;
+  };
+  const handleBackdropClick = (e) => {
+    if (backdropPressRef.current && e.target === e.currentTarget) onClose();
+    backdropPressRef.current = false;
   };
 
   return (
-    <div className="modal" onClick={handleModalClick}>
-      <div className="modal-content">
-        <h2>📁 Manage Groups</h2>
+    <div className="modal" onMouseDown={handleBackdropMouseDown} onClick={handleBackdropClick}>
+      <div className="modal-content" role="dialog" aria-modal="true" aria-labelledby="group-modal-title">
+        <h2 id="group-modal-title">📁 Manage Groups</h2>
         <p className="modal-info">Create expense groups for different trips, events, or roommates.</p>
         <div className="form-row">
           <label htmlFor="newGroupName">New Group Name</label>
@@ -96,30 +103,33 @@ function GroupModal({ groups, currentGroup, onClose, onGroupsChange, saveGroupsT
               id="newGroupName"
               value={newGroupName}
               onChange={(e) => setNewGroupName(e.target.value)}
-              onKeyPress={handleKeyPress}
+              onKeyDown={handleKeyDown}
               placeholder="e.g., Trip to Paris"
+              disabled={isBusy}
             />
-            <button onClick={handleCreateGroup} className="btn btn-primary btn-small">Create</button>
+            <button onClick={handleCreateGroup} className="btn btn-primary btn-small" disabled={isBusy}>
+              {pendingAction?.startsWith('create:') ? 'Creating…' : 'Create'}
+            </button>
           </div>
         </div>
         <div className="form-row">
           <label>Existing Groups</label>
-          <div className="groups-list">
+          <div className="groups-list" aria-busy={isBusy}>
             {groups.length === 0 ? (
               <p className="groups-empty">No groups yet.</p>
             ) : (
               groups.map(g => (
-                <div key={g} className="group-item">
+                <div key={g} className={`group-item${g === currentGroup ? ' group-item-active' : ''}`}>
                   <span className="group-name">
                     {g === 'default' ? DEFAULT_GROUP_DISPLAY_NAME : g}
                   </span>
                   <div className="group-actions">
-                    <button className="select-btn" onClick={() => handleSelectGroup(g)}>
+                    <button className="select-btn" onClick={() => handleSelectGroup(g)} disabled={isBusy}>
                       Select
                     </button>
                     {g !== 'default' && (
-                      <button className="delete-btn" onClick={() => handleDeleteGroup(g)}>
-                        Delete
+                      <button className="delete-btn" onClick={() => handleDeleteGroup(g)} disabled={isBusy}>
+                        {pendingAction === `delete:${g}` ? 'Deleting…' : 'Delete'}
                       </button>
                     )}
                   </div>

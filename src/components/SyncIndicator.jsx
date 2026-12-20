@@ -1,18 +1,22 @@
+const STATUSES = {
+  pending: { text: '⏳ Pending...', className: 'pending' },
+  syncing: { text: '🔄 Syncing...', className: 'syncing' },
+  synced: { text: '✅ Synced', className: 'synced sync-indicator-fade' },
+  error: { text: '❌ Sync failed — see banner', className: 'error' },
+  conflict: { text: '⚠️ Sync conflict — action needed', className: 'conflict' }
+};
+
+// No inline styles: visibility/fade is handled by CSS classes (strict CSP).
 function SyncIndicator({ status }) {
-  const statuses = {
-    'pending': { text: '⏳ Pending...', class: 'pending' },
-    'syncing': { text: '🔄 Syncing...', class: 'syncing' },
-    'synced': { text: '✅ Synced', class: 'synced' },
-    'error': { text: '❌ Sync failed', class: 'error' },
-    'local': { text: '💾 Local only', class: 'local' }
-  };
-
-  const s = statuses[status] || statuses['local'];
-
-  if (status === 'local') return null;
+  const s = STATUSES[status];
+  if (!s) return null; // 'local' / 'idle'
 
   return (
-    <div className={`sync-indicator ${s.class}`} style={{ opacity: status === 'synced' ? 0 : 1 }}>
+    <div
+      className={`sync-indicator ${s.className}`}
+      role={status === 'error' || status === 'conflict' ? 'alert' : 'status'}
+      aria-live="polite"
+    >
       {s.text}
     </div>
   );
