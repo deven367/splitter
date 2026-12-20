@@ -1,4 +1,4 @@
-import { calculateBalances } from '../utils/calculations';
+import { calculateBalanceCents, fromCents } from '../utils/calculations';
 import { getMemberColorIndex, getMemberInitial } from '../utils/expenseDisplay';
 
 function BalancesTab({ members, expenses }) {
@@ -6,17 +6,17 @@ function BalancesTab({ members, expenses }) {
     return <p className="empty-state">Add members and expenses to see balances.</p>;
   }
 
-  const balances = calculateBalances(members, expenses);
+  const balances = calculateBalanceCents(members, expenses);
 
   return (
     <div className="balances-list">
-      {Object.entries(balances).map(([member, balance]) => {
-        const isSettled = Math.abs(balance) < 0.01;
-        const isPositive = balance >= 0.01;
+      {Object.entries(balances).map(([member, cents]) => {
+        const isSettled = cents === 0;
+        const isPositive = cents >= 1;
         const className = isSettled ? 'settled' : isPositive ? 'positive' : 'negative';
         const formatted = isSettled
           ? '$0.00'
-          : `${isPositive ? '+' : '-'}$${Math.abs(balance).toFixed(2)}`;
+          : `${isPositive ? '+' : '-'}$${fromCents(Math.abs(cents)).toFixed(2)}`;
         const statusText = isSettled ? 'settled up' : isPositive ? 'is owed' : 'owes';
 
         return (

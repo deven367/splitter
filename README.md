@@ -33,9 +33,11 @@ Keep this application repository public for free GitHub Pages hosting while stor
    - **GitHub Token**: your fine-grained PAT
    - **Data Repository**: `username/splitter-data`
    - **Branch**: `main`
-4. Click **Save & Connect**.
+4. Click **Save & Connect**. Splitter validates repository access and branch existence before saving credentials, warns if the target repository is public, and lets you disconnect at any time from Settings.
 
-> **Offline mode:** Skip Settings to store data purely in your browser's `localStorage`.
+> **Offline mode & conflict handling:** Skip Settings (or click **Disconnect**) to store data purely in your browser's `localStorage`. Unsynced local edits persist across reloads; if two devices edit the same group concurrently, Splitter pauses sync and prompts you to **Keep Local**, **Use Remote**, or **Merge**.
+>
+> **Token & origin security:** Your PAT is stored in browser `localStorage` and sent only to `https://api.github.com` (production builds inject a strict Content Security Policy limiting scripts and network calls to `'self'` and `https://api.github.com`). Because `localStorage` is scoped per origin, hosting Splitter on a shared domain exposes `localStorage` to other apps on the same origin—prefer a fine-grained PAT scoped strictly to your private data repo, and deploy on a dedicated subdomain if other untrusted apps share your domain.
 >
 > **Sharing a group:** Add group members as collaborators on the private data repository so each person can use their own scoped token, or share a fine-grained token restricted exclusively to that data repository.
 
