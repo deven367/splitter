@@ -24,24 +24,24 @@ No linter or formatter is configured; match surrounding file style.
 - `src/App.jsx`: top-level composition, active group, modal state, and mutation callbacks.
 - `src/components/`: presentational/form components receiving state and callbacks via props.
 - `src/hooks/useAppState.js`: loads/clears active-group `members` and `expenses` (GitHub or `localStorage`).
-- `src/hooks/useGitHubSync.js`: GitHub Contents API client, group metadata, per-file SHAs, and 3s debounced sync queue.
-- `src/utils/calculations.js`: balances, settlements, split construction/rounding, spending totals.
-- `src/utils/expenseDisplay.js`: expense filtering, date formatting, and display helpers.
+- `src/hooks/useGitHubSync.js`: `createSyncEngine` + React hook wrapper for GitHub Contents API, per-connection/group SHAs, conflict recovery, and serialized group mutations.
+- `src/utils/calculations.js`: integer-cent balances, settlements, split construction/rounding, spending totals.
+- `src/utils/expenseDisplay.js`: timezone-safe `YYYY-MM-DD` calendar dates, expense filtering, and display helpers.
+- `src/utils/validation.js`: persisted data validators, snapshot merging, and atomic `splitter_v2_<group>` localStorage codec.
 - `src/utils/helpers.js`: group validation, filename mapping, reserved names, UTF-8/base64, sanitization.
 - `src/utils/*.test.js`: Vitest unit tests importing `src/` modules.
 - `src/styles/App.css`: single global stylesheet (`900px` and `500px` responsive breakpoints).
-- `legacy/` and `xlsx.min.js`: preserved pre-React reference artifacts; do not edit unless explicitly requested (`src/` imports the `xlsx` npm package).
-- `.github/workflows/deploy.yml`: Node 20 CI build and `gh-pages` deployment.
-- `IMPROVEMENTS.md`: remaining backlog and completion rules; read before non-trivial refactors and update in the same commit.
+- `legacy/` and `xlsx.min.js`: pre-React reference artifacts; do not edit unless requested (`src/` lazy-imports `xlsx`).
+- `.github/workflows/deploy.yml`: Node 20 test/build job and `main`-only `gh-pages` deploy job.
 
 ## Architecture & State Invariants
 
 `App` composes `useGitHubSync(currentGroup)` and `useAppState(currentGroup, githubSync)`:
 
 - Compute the complete `newMembers` and/or `newExpenses` snapshot once, then pass those exact arrays to both React setters and `githubSync.queueSync`. Never read React state immediately after a setter.
-- Keep offline/local-only mode working: `queueSync` writes `splitter_<group>_members` and `splitter_<group>_expenses` to `localStorage` immediately even without GitHub configured.
-- Keep per-group SHA tracking (`shasByFilenameRef`) and per-group pending sync snapshots intact so rapid group switches or concurrent writes cannot cross-contaminate or drop edits.
-- Store credentials only in browser `localStorage` (`github_token`, `github_repo`, `github_branch`). Never commit tokens, `.env`, or real `groups.json` / `data*.json` files.
+- Keep offline mode working: `queueSync` writes atomic `splitter_v2_<group>` records (`dirty`, `revision`, `baseSha`) to `localStorage` immediately.
+- Keep per-`(repo, branch)` connection scoping, per-group SHAs, and conflict-pause handling intact across switches and reloads.
+- Store credentials only in browser `localStorage` (`github_token`, `github_repo`, `github_branch`). Never commit tokens, `.env`, or real `groups.json` / `data*.json`.
 
 ## Domain Contracts
 

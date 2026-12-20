@@ -567,4 +567,64 @@ describe('deleted groups', () => {
     expect(gh.file(REPO, 'data_trip.json')).toBeUndefined();
     expect(engine.getSnapshot().errors[0].message).toMatch(/deleted on another device/);
   });
+
+  it('does not resurrect clean cached data when a deleted group name is recreated', async () => {
+    writeGroupRecord(storage, 'Trip', {
+      members: ['OldMember'],
+      expenses: [],
+      dirty: false,
+      baseSha: 'old-sha',
+      revision: 1,
+      pendingMessages: [],
+      connectionKey: KEY
+    });
+    const { gh, engine } = setup({ files: { [REPO]: {
+      'groups.json': { value: ['default', 'Trip'], sha: 'g1' }
+    } } });
+    await engine.loadGroups({ strict: true });
+    const loaded = await engine.loadGroupData('Trip');
+    expect(loaded.members).toEqual([]);
+    expect(gh.file(REPO, 'data_trip.json').value).toEqual({ members: [], expenses: [] });
+  });
+});
+
+describe('review regression guards', () => {
+  it('preserves legacy local-only data instead of overwriting on first connect', async () => {
+    storage.setItem('splitter_default_members', JSON.stringify(['LocalOnly']));
+    storage.setItem('splitter_default_expenses', JSON.stringify([]));
+    const { engine } = setup({ files: { [REPO]: {
+      'groups.json': { value: ['default'], sha: 'g0' },
+      'data.json': { value: { members: ['RemoteMember'], expenses: [] }, sha: 'd0' }
+    } } });
+    await engine.loadGroups({ strict: true });
+    const loaded = await engine.loadGroupData('default');
+    expect(loaded.members).toEqual(['LocalOnly']);
+    expect(engine.getSnapshot().conflicts).toHaveLength(1);
+    expect(engine.getSnapshot().conflicts[0]).toMatchObject({ group: 'default', remoteUsable: true });
+  });
+
+  it('sends cache: no-store on GitHub API requests', async () => {
+    const fetchSpy = vi.fn(async () => json(200, { content: utf8ToBase64(JSON.stringify(['default'])), sha: 'g0' }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const engine = createSyncEngine({ storage, config: CONFIG });
+    await engine.loadGroups({ strict: true });
+    expect(fetchSpy).toHaveBeenCalled();
+    expect(fetchSpy.mock.calls[0][1].cache).toBe('no-store');
+  });
+
+  it('adopts remote SHA cleanly on 409 when remote already equals local snapshot', async () => {
+    const { gh, engine } = setup({ files: { [REPO]: {
+      'groups.json': { value: ['default'], sha: 'g0' },
+      'data.json': { value: { members: ['A'], expenses: [] }, sha: 'd0' }
+    } } });
+    await engine.loadGroups({ strict: true });
+    await engine.loadGroupData('default');
+    engine.queueSync(['A', 'B'], [], 'Add B', 'default');
+    // Simulate earlier PUT succeeding remotely while client got 409 on retry.
+    gh.state.files[REPO]['data.json'] = { value: { members: ['A', 'B'], expenses: [] }, sha: 'd1' };
+    await vi.advanceTimersByTimeAsync(SYNC_DELAY);
+    expect(engine.getSnapshot().conflicts).toHaveLength(0);
+    expect(engine.getSnapshot().status).toBe('idle');
+    expect(readGroupRecord(storage, 'default').record).toMatchObject({ dirty: false, baseSha: 'd1' });
+  });
 });

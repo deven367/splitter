@@ -186,6 +186,10 @@ function expenseTime(expense) {
   return Number.isNaN(t) ? 0 : t;
 }
 
+function expenseIdRank(expense) {
+  return typeof expense?.id === 'number' && Number.isFinite(expense.id) ? expense.id : -Infinity;
+}
+
 /**
  * Merge two snapshots: union of members (local order first) and union of
  * expenses by id (local version wins on id collisions), newest first.
@@ -209,7 +213,11 @@ export function mergeSnapshots(local, remote) {
 
   const expenses = order
     .map((key, index) => ({ expense: byId.get(key), index }))
-    .sort((a, b) => (expenseTime(b.expense) - expenseTime(a.expense)) || (a.index - b.index))
+    .sort((a, b) => (
+      (expenseTime(b.expense) - expenseTime(a.expense))
+      || (expenseIdRank(b.expense) - expenseIdRank(a.expense))
+      || (a.index - b.index)
+    ))
     .map(x => x.expense);
 
   return { members, expenses };
@@ -298,15 +306,16 @@ export function readGroupRecord(storage, group) {
   if (!result.ok) {
     return { record: null, error: `Corrupt legacy local data for group: ${result.errors.join('; ')}` };
   }
+  const hasLegacyData = result.snapshot.members.length > 0 || result.snapshot.expenses.length > 0;
   return {
     record: {
       version: RECORD_VERSION,
       members: result.snapshot.members,
       expenses: result.snapshot.expenses,
-      dirty: false,
+      dirty: hasLegacyData,
       baseSha: null,
       revision: 0,
-      pendingMessages: [],
+      pendingMessages: hasLegacyData ? ['Upload local changes'] : [],
       connectionKey: null,
       legacy: true
     }

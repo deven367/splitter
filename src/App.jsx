@@ -113,7 +113,10 @@ function App() {
     try {
       loadedGroups = await githubSync.loadGroups({ strict: true });
     } catch (error) {
-      if (!sameDestination) githubSync.saveGitHubConfig(previous);
+      if (!sameDestination) {
+        githubSync.saveGitHubConfig(previous);
+        githubSync.loadGroups().catch(() => {});
+      }
       throw error;
     }
 

@@ -70,7 +70,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TI
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetch(url, { cache: 'no-store', ...options, signal: controller.signal });
   } catch (error) {
     if (error && error.name === 'AbortError') {
       throw new GitHubError('GitHub request timed out', { kind: 'transient' });
@@ -390,6 +390,27 @@ export function createSyncEngine({ config: initialConfig, getStorage = () => glo
     try {
       const remote = await fetchRemoteSnapshot(c, filename);
       if (c !== conn) return;
+      if (remote.exists && !remote.error && remote.snapshot && snapshotsEqual(entry.snapshot, remote.snapshot)) {
+        // The earlier PUT already succeeded on GitHub (e.g., dropped response): adopt remote SHA cleanly.
+        c.shas[filename] = remote.sha;
+        const { record: persisted } = readGroupRecord(storage(), entry.group);
+        if (!persisted || persisted.revision <= entry.revision) {
+          persist(entry.group, {
+            ...remote.snapshot,
+            dirty: false,
+            baseSha: remote.sha,
+            revision: entry.revision,
+            pendingMessages: [],
+            connectionKey: c.key
+          });
+        }
+        entry.state = 'idle';
+        entry.messages = [];
+        entry.conflict = null;
+        entry.error = null;
+        entry.retries = 0;
+        return;
+      }
       entry.conflict = remote.exists
         ? { remoteExists: true, remote: remote.snapshot || null, remoteSha: remote.sha, error: remote.error || null }
         : { remoteExists: false, remote: null, remoteSha: null, error: null };
@@ -633,8 +654,10 @@ export function createSyncEngine({ config: initialConfig, getStorage = () => glo
       if (!groups.includes(group)) {
         throw new GitHubError(`Group "${group}" no longer exists`, { kind: 'notFound' });
       }
-      // Never replace local data with an empty file: seed the repo from this device.
-      const seed = usableLocal
+      // Never replace unsynced or local-only data with an empty file, but do not resurrect
+      // a previously synced clean cache for a group that was deleted and later recreated.
+      const canSeedFromLocal = usableLocal && (usableLocal.dirty || isLocalOrigin(usableLocal.connectionKey));
+      const seed = canSeedFromLocal
         ? { members: usableLocal.members, expenses: usableLocal.expenses }
         : { members: [], expenses: [] };
       const seeded = !isEmptySnapshot(seed);

@@ -149,11 +149,27 @@ describe('group record persistence', () => {
       [keys.expenses]: JSON.stringify([expense()])
     });
     const { record } = readGroupRecord(storage, 'default');
-    expect(record).toMatchObject({ legacy: true, dirty: false, revision: 0, members: ['Alex', 'Sam'] });
+    expect(record).toMatchObject({ legacy: true, dirty: true, revision: 0, members: ['Alex', 'Sam'] });
     writeGroupRecord(storage, 'default', record);
     expect(storage.getItem(keys.members)).toBeNull();
     expect(storage.getItem(keys.expenses)).toBeNull();
     expect(readGroupRecord(storage, 'default').record.legacy).toBeUndefined();
+
+    const emptyKeys = legacyGroupKeys('Empty');
+    const emptyStorage = memoryStorage({
+      [emptyKeys.members]: '[]',
+      [emptyKeys.expenses]: '[]'
+    });
+    expect(readGroupRecord(emptyStorage, 'Empty').record).toMatchObject({ legacy: true, dirty: false });
+  });
+
+  it('rejects impossible calendar dates like 2026-02-31', () => {
+    const res = validateSnapshot({
+      members: ['Alex', 'Sam'],
+      expenses: [expense({ date: '2026-02-31' })]
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errors[0]).toMatch(/invalid date/);
   });
 
   it('reports corrupt records instead of silently returning empty data', () => {

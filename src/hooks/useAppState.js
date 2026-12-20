@@ -118,12 +118,13 @@ export function useAppState(currentGroup, githubSync) {
 
   const resolveConflict = async (group, choice) => {
     const snapshot = await engine.resolveConflict(group, choice);
+    const latest = engine.getPendingSnapshot(group) || snapshot;
     if (group === activeRef.current.group) {
       setData(prev => (prev.loadedGroup === group
-        ? { ...prev, members: snapshot.members, expenses: snapshot.expenses }
+        ? { ...prev, members: latest.members, expenses: latest.expenses }
         : prev));
     }
-    return snapshot;
+    return latest;
   };
 
   const clearAllData = () => commit([], [], 'Clear all data');
