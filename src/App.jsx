@@ -12,7 +12,8 @@ import ExpensesList from './components/ExpensesList';
 import BalancesTab from './components/BalancesTab';
 import SettlementsTab from './components/SettlementsTab';
 import SyncIndicator from './components/SyncIndicator';
-import { calculateBalances, calculateSettlements, calculateTotalSpending } from './utils/calculations';
+import { calculateBalances, calculateSettlements, calculateTotalSpending, toCents } from './utils/calculations';
+import { formatDateForExport, toDateInputValue } from './utils/expenseDisplay';
 import { DEFAULT_GROUP_DISPLAY_NAME, sanitizeForDisplay } from './utils/helpers';
 
 const CURRENT_GROUP_KEY = 'splitter_current_group';
@@ -37,8 +38,9 @@ function countLabel(snapshot) {
 }
 
 function balanceStatus(balance) {
-  if (Math.abs(balance) < 0.01) return 'Settled';
-  return balance > 0 ? 'Owed' : 'Owes';
+  const cents = toCents(balance);
+  if (cents === 0) return 'Settled';
+  return cents > 0 ? 'Owed' : 'Owes';
 }
 
 function App() {
@@ -156,7 +158,7 @@ function App() {
     const payments = appState.expenses.filter(e => e.type === 'payment');
 
     const expensesData = normalExpenses.map(e => ({
-      'Date': new Date(e.date).toLocaleDateString(),
+      'Date': formatDateForExport(e.date),
       'Description': e.description,
       'Amount': e.amount,
       'Paid By': e.paidBy,
@@ -168,7 +170,7 @@ function App() {
 
     if (payments.length > 0) {
       const paymentsData = payments.map(p => ({
-        'Date': new Date(p.date).toLocaleDateString(),
+        'Date': formatDateForExport(p.date),
         'From': p.paidBy,
         'To': p.splitBetween[0] || '',
         'Amount': p.amount
@@ -179,7 +181,7 @@ function App() {
     const balances = calculateBalances(appState.members, appState.expenses);
     const balancesData = Object.entries(balances).map(([member, balance]) => ({
       'Member': member,
-      'Balance': Math.abs(balance) < 0.01 ? 0 : balance,
+      'Balance': toCents(balance) === 0 ? 0 : balance,
       'Status': balanceStatus(balance)
     }));
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(balancesData), 'Balances');
@@ -200,7 +202,7 @@ function App() {
     ];
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(summaryData), 'Summary');
 
-    XLSX.writeFile(workbook, `splitter_export_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(workbook, `splitter_export_${toDateInputValue(new Date())}.xlsx`);
   };
 
   // Manual Sync: refresh groups, flush pending edits (awaiting in-flight writes), then pull.

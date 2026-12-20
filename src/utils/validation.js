@@ -2,6 +2,7 @@
 // per-group localStorage record codec. Nothing here touches React.
 
 import { INVALID_GROUP_NAME_CHARS } from './helpers';
+import { toDateInputValue } from './expenseDisplay';
 
 export const MONEY_TOLERANCE = 0.011; // $0.01 plus float noise
 export const RECORD_VERSION = 2;
@@ -94,7 +95,7 @@ export function validateExpense(expense, memberSet) {
   if (Math.abs(total - expense.amount) > MONEY_TOLERANCE) {
     return `${label}: splits do not add up to the amount`;
   }
-  if (expense.date !== undefined && (typeof expense.date !== 'string' || Number.isNaN(Date.parse(expense.date)))) {
+  if (expense.date !== undefined && (typeof expense.date !== 'string' || !toDateInputValue(expense.date))) {
     return `${label}: invalid date`;
   }
   if (expense.splitType !== undefined && !SPLIT_TYPES.includes(expense.splitType)) {
@@ -107,7 +108,10 @@ export function validateExpense(expense, memberSet) {
     const payee = expense.splitBetween[0];
     if (expense.splitBetween.length !== 1) return `${label}: payment must have exactly one payee`;
     if (payee === expense.paidBy) return `${label}: payment payer and payee must differ`;
-    if (Math.abs((expense.splits[payee] ?? NaN) - expense.amount) > MONEY_TOLERANCE) {
+    const payeeShare = Object.prototype.hasOwnProperty.call(expense.splits, payee)
+      ? expense.splits[payee]
+      : NaN;
+    if (Math.abs(payeeShare - expense.amount) > MONEY_TOLERANCE) {
       return `${label}: payment split must equal the amount`;
     }
   }
