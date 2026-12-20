@@ -1,20 +1,39 @@
-import { useState, useEffect } from 'react';
-import { buildSplits, getSplitAllocationStatus, roundCurrency } from '../utils/calculations';
+import { useState, useEffect, useRef } from 'react';
+import { buildSplits, fromCents, getSplitAllocationStatus, toCents } from '../utils/calculations';
 import { fromDateInputValue, toDateInputValue } from '../utils/expenseDisplay';
 
-function ExpenseForm({ members, onAddExpense }) {
+function ExpenseForm({ groupKey, ...props }) {
+  return <ExpenseDraft key={groupKey} {...props} />;
+}
+
+function ExpenseDraft({ members, onAddExpense, disabled = false }) {
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(() => toDateInputValue());
   const [paidBy, setPaidBy] = useState('');
   const [splitType, setSplitType] = useState('equal');
-  const [splitBetween, setSplitBetween] = useState(new Set());
+  const [splitBetween, setSplitBetween] = useState(() => new Set(members));
   const [customSplits, setCustomSplits] = useState({});
   const [percentageSplits, setPercentageSplits] = useState({});
 
+  const previousMembers = useRef(members);
   useEffect(() => {
-    setSplitBetween(new Set(members));
-    setPaidBy(prev => (members.includes(prev) ? prev : ''));
+    const previous = new Set(previousMembers.current);
+    const current = new Set(members);
+    const added = members.filter(member => !previous.has(member));
+    previousMembers.current = members;
+    if (added.length === 0 && previous.size === current.size) return;
+
+    setSplitBetween(selected => new Set([
+      ...Array.from(selected).filter(member => current.has(member)),
+      ...added
+    ]));
+    setPaidBy(payer => current.has(payer) ? payer : '');
+    const keepCurrentMembers = splits => Object.fromEntries(
+      Object.entries(splits).filter(([member]) => current.has(member))
+    );
+    setCustomSplits(keepCurrentMembers);
+    setPercentageSplits(keepCurrentMembers);
   }, [members]);
 
   const handleSplitToggle = (member) => {
@@ -28,15 +47,14 @@ function ExpenseForm({ members, onAddExpense }) {
   };
 
   const handleAddExpense = () => {
+    if (disabled) return;
     if (!description.trim()) { alert('Please enter a description'); return; }
-    const amountNum = parseFloat(amount);
-    if (!amountNum || amountNum <= 0) { alert('Please enter a valid amount'); return; }
     if (!paidBy) { alert('Please select who paid'); return; }
     if (splitBetween.size === 0) { alert('Please select at least one person to split with'); return; }
 
     const splitBetweenArray = Array.from(splitBetween);
     const result = buildSplits({
-      amount: amountNum,
+      amount,
       splitType,
       splitBetween: splitBetweenArray,
       customSplits,
@@ -51,7 +69,7 @@ function ExpenseForm({ members, onAddExpense }) {
     const expense = {
       id: Date.now(),
       description: description.trim(),
-      amount: roundCurrency(amountNum),
+      amount: fromCents(toCents(amount)),
       paidBy,
       splitBetween: splitBetweenArray,
       splits: result.splits,
@@ -101,7 +119,7 @@ function ExpenseForm({ members, onAddExpense }) {
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
               step="0.01"
-              min="0"
+              min="0.01"
             />
           </div>
         </div>
@@ -165,7 +183,7 @@ function ExpenseForm({ members, onAddExpense }) {
                   <label>{member}</label>
                   <input
                     type="number"
-                    value={customSplits[member] || ''}
+                    value={Object.hasOwn(customSplits, member) ? customSplits[member] : ''}
                     onChange={(e) => setCustomSplits({ ...customSplits, [member]: e.target.value })}
                     placeholder="0.00"
                     step="0.01"
@@ -193,7 +211,7 @@ function ExpenseForm({ members, onAddExpense }) {
                   <label>{member}</label>
                   <input
                     type="number"
-                    value={percentageSplits[member] || ''}
+                    value={Object.hasOwn(percentageSplits, member) ? percentageSplits[member] : ''}
                     onChange={(e) => setPercentageSplits({ ...percentageSplits, [member]: e.target.value })}
                     placeholder="0"
                     step="0.01"
@@ -206,7 +224,7 @@ function ExpenseForm({ members, onAddExpense }) {
           </div>
         )}
 
-        <button onClick={handleAddExpense} className="btn btn-primary btn-full">Add Expense</button>
+        <button onClick={handleAddExpense} disabled={disabled} className="btn btn-primary btn-full">Add Expense</button>
       </div>
     </section>
   );

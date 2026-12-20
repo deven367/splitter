@@ -5,7 +5,8 @@ import {
   formatExpenseDateBadge,
   getExpenseSplitSummary,
   getMemberColorIndex,
-  getMemberInitial
+  getMemberInitial,
+  toDateInputValue
 } from '../utils/expenseDisplay';
 
 function ExpensesList({ expenses, members = [], onDeleteExpense, onEditExpense }) {
@@ -97,7 +98,8 @@ function ExpensesList({ expenses, members = [], onDeleteExpense, onEditExpense }
         ) : (
           visibleExpenses.map(expense => {
             const isPayment = expense.type === 'payment';
-            const dateBadge = formatExpenseDateBadge(expense.date);
+            const calendarDate = toDateInputValue(expense.date ?? '');
+            const dateBadge = formatExpenseDateBadge(calendarDate);
             const summary = getExpenseSplitSummary(expense, members);
             const isExpanded = summary.expandable && expandedIds.has(expense.id);
             const payerColorIdx = getMemberColorIndex(expense.paidBy, members);
@@ -109,8 +111,9 @@ function ExpensesList({ expenses, members = [], onDeleteExpense, onEditExpense }
             const rowMainContent = (
               <>
                 <div className="expense-left">
-                  <div
+                  <time
                     className="expense-date-badge"
+                    dateTime={calendarDate || undefined}
                     title={dateBadge.fullDate || undefined}
                     aria-label={dateBadge.fullDate || undefined}
                   >
@@ -119,7 +122,7 @@ function ExpensesList({ expenses, members = [], onDeleteExpense, onEditExpense }
                     {dateBadge.year && (
                       <span className="expense-date-year">{dateBadge.year}</span>
                     )}
-                  </div>
+                  </time>
                   <div className="expense-info">
                     <h4>{isPayment ? '💸 Payment' : expense.description}</h4>
                     <div className="expense-meta-flow">

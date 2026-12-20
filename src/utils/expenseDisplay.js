@@ -1,42 +1,51 @@
-import { checkIfEqualSplit } from './calculations';
+import { checkIfEqualSplit } from './calculations.js';
 
 export const MEMBER_AVATAR_COLORS = 6;
 
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function parseCalendarDate(value) {
+  const parts = typeof value === 'string' && CALENDAR_DATE.exec(value);
+  if (!parts) return null;
+
+  const [year, month, day] = parts.slice(1).map(Number);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return null;
+  }
+  return date;
+}
+
 /**
- * Format a Date or ISO string into a local YYYY-MM-DD string for <input type="date">.
+ * Keep calendar dates as written. Legacy ISO timestamps use their local day.
  */
 export function toDateInputValue(dateValue = new Date()) {
+  if (typeof dateValue === 'string' && CALENDAR_DATE.test(dateValue)) {
+    return parseCalendarDate(dateValue) ? dateValue : '';
+  }
+  if (dateValue === null || dateValue === '') return '';
+
   const date = new Date(dateValue);
   if (Number.isNaN(date.getTime())) return '';
 
-  const year = date.getFullYear();
+  const year = String(date.getFullYear()).padStart(4, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
-/**
- * Convert a YYYY-MM-DD input value into an ISO string.
- * - Preserves fallbackIso when the local calendar date is unchanged.
- * - Uses the current timestamp for new expenses dated today so same-day
- *   entries retain distinct chronological order.
- * - Anchors other dates at local noon so timezone offsets don't shift the day.
- */
-export function fromDateInputValue(dateStr, fallbackIso = null, now = new Date()) {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    return fallbackIso || now.toISOString();
-  }
+export function fromDateInputValue(dateStr, fallbackDate = null, now = new Date()) {
+  if (parseCalendarDate(dateStr)) return dateStr;
+  return toDateInputValue(fallbackDate) || toDateInputValue(now);
+}
 
-  if (fallbackIso && toDateInputValue(fallbackIso) === dateStr) {
-    return fallbackIso;
-  }
+function formatCalendarDate(date) {
+  return date ? date.toLocaleDateString(undefined, { timeZone: 'UTC' }) : '';
+}
 
-  if (!fallbackIso && dateStr === toDateInputValue(now)) {
-    return now.toISOString();
-  }
-
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return new Date(year, month - 1, day, 12, 0, 0).toISOString();
+export function formatDateForExport(dateInput) {
+  return formatCalendarDate(parseCalendarDate(toDateInputValue(dateInput ?? '')));
 }
 
 /**
@@ -69,21 +78,21 @@ export function filterExpenses(expenses, { query = '', hidePayments = false } = 
  * Format an ISO or parseable date string into compact calendar badge parts.
  */
 export function formatExpenseDateBadge(dateValue, now = new Date()) {
-  const date = new Date(dateValue);
-  if (Number.isNaN(date.getTime())) {
+  const date = parseCalendarDate(toDateInputValue(dateValue ?? ''));
+  if (!date) {
     return { month: '---', day: '--', year: null, fullDate: '' };
   }
 
-  const month = date.toLocaleDateString('en-US', { month: 'short' });
-  const day = String(date.getDate());
-  const fullYear = date.getFullYear();
+  const month = date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  const day = String(date.getUTCDate());
+  const fullYear = date.getUTCFullYear();
   const year = fullYear !== now.getFullYear() ? `'${String(fullYear).slice(-2)}` : null;
 
   return {
     month,
     day,
     year,
-    fullDate: date.toLocaleDateString()
+    fullDate: formatCalendarDate(date)
   };
 }
 
@@ -144,7 +153,7 @@ export function getExpenseSplitSummary(expense, members = []) {
   });
 
   const breakdown = orderedMembers.map(member => {
-    const shareAmount = Number(splits[member]) || 0;
+    const shareAmount = Object.hasOwn(splits, member) ? Number(splits[member]) || 0 : 0;
     const percent = amount > 0 ? Math.round((shareAmount / amount) * 100) : 0;
     const isPayer = member === paidBy;
 
@@ -194,9 +203,12 @@ export function getExpenseSplitSummary(expense, members = []) {
     };
   }
 
-  const isEqual = checkIfEqualSplit(expense);
+  const isEqual = expense.splitType ? expense.splitType === 'equal' : checkIfEqualSplit(expense);
   if (isEqual) {
-    const perPerson = amount / splitBetween.length;
+    const shares = breakdown.map(entry => entry.amount);
+    const min = Math.min(...shares);
+    const max = Math.max(...shares);
+    const shareLabel = min === max ? `$${min.toFixed(2)} ea` : `$${min.toFixed(2)}–$${max.toFixed(2)}`;
     const isEveryone =
       members.length > 1 &&
       splitBetween.length === members.length &&
@@ -217,7 +229,7 @@ export function getExpenseSplitSummary(expense, members = []) {
       kind: 'equal',
       verb: 'paid',
       targetMember: '',
-      badgeText: `${scopeLabel} · $${perPerson.toFixed(2)} ea`,
+      badgeText: `${scopeLabel} · ${shareLabel}`,
       badgeVariant: 'equal',
       expandable: true,
       breakdown

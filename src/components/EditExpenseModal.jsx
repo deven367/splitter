@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
-  buildSplits,
+  buildEditedSplits,
+  fromCents,
   getInitialEditSplitState,
   getSplitAllocationStatus,
-  roundCurrency
+  toCents
 } from '../utils/calculations';
 import { fromDateInputValue, toDateInputValue } from '../utils/expenseDisplay';
 
@@ -37,14 +38,12 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
 
   const handleSave = () => {
     if (!description.trim()) { alert('Please enter a description'); return; }
-    const amountNum = parseFloat(amount);
-    if (!amountNum || amountNum <= 0) { alert('Please enter a valid amount'); return; }
     if (!paidBy) { alert('Please select who paid'); return; }
     if (splitBetween.size === 0) { alert('Please select at least one person to split with'); return; }
 
     const splitBetweenArray = Array.from(splitBetween);
-    const result = buildSplits({
-      amount: amountNum,
+    const result = buildEditedSplits(expense, {
+      amount,
       splitType,
       splitBetween: splitBetweenArray,
       customSplits,
@@ -59,7 +58,7 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
     const updatedExpense = {
       ...expense,
       description: description.trim(),
-      amount: roundCurrency(amountNum),
+      amount: fromCents(toCents(amount)),
       paidBy,
       splitBetween: splitBetweenArray,
       splits: result.splits,
@@ -77,10 +76,19 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
     onClose();
   };
 
-  const handleModalClick = (e) => {
-    if (e.target.classList.contains('modal')) {
-      onClose();
-    }
+  const backdropMouseDown = useRef(false);
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const handleModalClick = (event) => {
+    const close = backdropMouseDown.current && event.target === event.currentTarget;
+    backdropMouseDown.current = false;
+    if (close) onClose();
   };
 
   const selectedMembers = Array.from(splitBetween);
@@ -93,7 +101,11 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
   });
 
   return (
-    <div className="modal" onClick={handleModalClick}>
+    <div
+      className="modal"
+      onMouseDown={(event) => { backdropMouseDown.current = event.target === event.currentTarget; }}
+      onClick={handleModalClick}
+    >
       <div className="modal-content modal-content-wide">
         <h2>✏️ Edit Expense</h2>
         <div className="expense-form">
@@ -115,7 +127,7 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
                 step="0.01"
-                min="0"
+                min="0.01"
               />
             </div>
           </div>
@@ -179,7 +191,7 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
                     <label>{member}</label>
                     <input
                       type="number"
-                      value={customSplits[member] || ''}
+                      value={Object.hasOwn(customSplits, member) ? customSplits[member] : ''}
                       onChange={(e) => setCustomSplits({ ...customSplits, [member]: e.target.value })}
                       placeholder="0.00"
                       step="0.01"
@@ -207,7 +219,7 @@ function EditExpenseModal({ expense, members, onClose, onSave }) {
                     <label>{member}</label>
                     <input
                       type="number"
-                      value={percentageSplits[member] || ''}
+                      value={Object.hasOwn(percentageSplits, member) ? percentageSplits[member] : ''}
                       onChange={(e) => setPercentageSplits({ ...percentageSplits, [member]: e.target.value })}
                       placeholder="0"
                       step="0.01"
