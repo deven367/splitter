@@ -35,7 +35,7 @@ One browser is enough to try Splitter. To see the same expenses on your phone an
    - A minute or two later your copy is live at `https://<your-username>.github.io/splitter/`, with your GitHub username in place of `<your-username>`. If you still see a 404 page after a few minutes, run the workflow once more.
 2. **Create the data repo.** [Create a new repository](https://github.com/new) called `splitter-data`. Choose **Private**, and turn on the option to add a README, so that GitHub creates the `main` branch Splitter saves to. Your expenses are stored here, where only you and anyone you give a token to can see them.
 3. **Add the token.** A token is a password that lets the app read and write to that one repository and nothing else.
-   - [Create a fine-grained token](https://github.com/settings/personal-access-tokens/new). Give it any name and choose how long it should last (GitHub suggests 30 days). Under **Repository access**, choose **Only select repositories** and pick `splitter-data`. Under **Permissions**, set **Contents** to **Read and write**. Copy the token right away and keep it somewhere safe, such as a password manager: GitHub shows it only once.
+   - [Create a fine-grained token](https://github.com/settings/personal-access-tokens/new?name=Splitter&description=Sync+for+my+Splitter+copy&contents=write). The link fills in the name and the permission for you. Choose how long the token should last (GitHub suggests 30 days). Under **Repository access**, choose **Only select repositories** and pick `splitter-data`. Under **Permissions**, check that **Contents** is set to **Read and write**. Copy the token right away and keep it somewhere safe, such as a password manager: GitHub shows it only once.
    - Open your copy of Splitter and click the **⚙️** button. Paste the token, enter `<your-username>/splitter-data` as the data repository, leave the branch as `main`, and click **Save & Connect**.
 
 You're done. Your expenses now sync to `splitter-data` every time you change them.
@@ -46,6 +46,16 @@ You're done. Your expenses now sync to `splitter-data` every time you change the
 - **If you would rather not fork,** steps 2 and 3 also work at [stilltrying.io/splitter](https://stilltrying.io/splitter/). Forking is the safer choice, because your token then only goes into a copy of the app that you control.
 
 [GitHub Sync Setup](#github-sync-setup-private-data-repo) below covers token security and what happens when two people edit at the same time.
+
+### Or let a coding agent set it up
+
+If you use a coding agent such as Claude Code or Codex, with the [GitHub CLI](https://cli.github.com/) signed in, paste this prompt:
+
+```text
+Set up my own copy of https://github.com/deven367/splitter: follow its AGENT_SETUP.md.
+```
+
+The agent forks the app, publishes it, and creates the private data repo. It then gives you a link to create the token, which you paste into the app yourself, so the agent never sees it.
 
 ## Why I built this
 
