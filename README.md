@@ -1,6 +1,26 @@
 # Splitter
 
-A client-only React 18 + Vite expense-sharing app for tracking group expenses, balances, and simplified settlements—works offline in `localStorage` or synced to a private GitHub repository.
+**Free-for-life Splitwise alternative!** Track shared expenses and settle up, right in your browser.
+
+**[Open Splitter at stilltrying.io/splitter](https://stilltrying.io/splitter/)**
+
+- **No ads.** The app loads no ad scripts.
+- **No transaction limits.** Add as many expenses and payments a day as you need.
+- **No signup required.** There are no accounts. Open the page and start adding expenses.
+- **Unlimited groups.** Create one for every trip, household, or event.
+- **Unlimited expenses.** The app puts no cap on how many a group holds.
+- **No app install required.** There is nothing to download from an app store.
+- **Use directly in the browser.** Your data stays in your browser's `localStorage`, or syncs to your own private GitHub repository if you turn sync on.
+
+Splitter does not track you either. It loads no analytics, and once the page has loaded, the only server it contacts is `api.github.com`, for the optional sync. The production build's Content Security Policy blocks every other host.
+
+It can stay free because there is nothing to pay for. Splitter is a client-only React 18 + Vite app, served as a static page with no backend, and the code is MIT-licensed, so you can always host your own copy.
+
+## Why I built this
+
+Splitter was born out of my aversion to Splitwise, and my paranoia about it. Its free tier capped me at 4 expenses a day and started showing ads after I had added 2. Every other Splitwise alternative I tried was missing something.
+
+This is my attempt to solve each of those concerns, and to stay completely free, ad-free, and tracking-free.
 
 ## Features
 
