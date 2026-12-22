@@ -42,7 +42,7 @@ When connecting a new data repo, your active group uploads automatically—open 
 Have a coding agent with the [GitHub CLI](https://cli.github.com/) (`gh`) signed in? Paste:
 
 ```text
-Set up Splitter sync for me using https://github.com/deven367/splitter/blob/main/AGENT_SETUP.md
+Set up Splitter sync for me using https://github.com/deven367/splitter/blob/main/AGENTS.md
 ```
 
 The agent creates your private `splitter-data` repo and hands you the pre-filled link to create and paste your token yourself.
