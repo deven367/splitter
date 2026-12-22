@@ -1,6 +1,6 @@
 # Set up Splitter with a coding agent
 
-This file is written for a coding agent such as Claude Code or Codex. Follow it to give the person you are working for their own synced copy of [Splitter](README.md). People setting it up by hand should use the [guide in the README](README.md#how-to-use-it) instead.
+This file is written for a coding agent. Follow it to give the person you are working for their own synced copy of [Splitter](README.md). People setting it up by hand should use the [guide in the README](README.md#how-to-use-it) instead.
 
 ## Before you start
 

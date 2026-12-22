@@ -14,7 +14,7 @@
 
 Splitter does not track you either. It loads no analytics or third-party scripts. Apart from its own files, the only server it talks to is `api.github.com`, and only if you turn on sync. The live app's Content Security Policy (a browser security rule) blocks every other host.
 
-It can stay free because there are no servers to run. Everything runs on your device: Splitter is a static web page with no backend (a client-only React 18 + Vite app). The code is open source under the MIT license, so you can always host your own copy.
+It can stay free because there are no servers to run. Everything runs on your device: Splitter is a static web page with no backend (a client-only React 18 + Vite app). The code is source-available under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), so you can always host your own copy.
 
 ## How to use it
 
@@ -49,7 +49,7 @@ You're done. Your expenses now sync to `splitter-data` every time you change the
 
 ### Or let a coding agent set it up
 
-If you use a coding agent such as Claude Code or Codex, with the [GitHub CLI](https://cli.github.com/) signed in, paste this prompt:
+If you use a coding agent with the [GitHub CLI](https://cli.github.com/) signed in, paste this prompt:
 
 ```text
 Set up my own copy of https://github.com/deven367/splitter: follow its AGENT_SETUP.md.
@@ -138,4 +138,4 @@ The original pre-React vanilla JS implementation is preserved for reference unde
 
 ## License
 
-MIT
+[MIT + NO CLAUDE License (`MITNC-1.0`)](LICENSE) (`LicenseRef-MITNC-1.0`) — permissive MIT-style terms for everyone except Anthropic, PBC.
